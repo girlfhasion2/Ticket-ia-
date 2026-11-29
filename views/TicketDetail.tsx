@@ -2326,11 +2326,6 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                               )}
                             </div>
                             <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">{share.toFixed(0)}% del reparto</p>
-                            {showPayerInfo && !isPayer && amount > 0 && paidByPerson && (
-                              <p className="text-[11px] font-bold text-indigo-600 mt-1 truncate">
-                                Le paga a {labelOf(paidByPerson)}
-                              </p>
-                            )}
                           </div>
                         </div>
                         <p className="text-3xl font-black text-gray-900 tracking-tighter tabular-nums shrink-0">{formatMoney(amount)}</p>
