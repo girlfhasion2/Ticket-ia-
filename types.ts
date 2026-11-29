@@ -38,6 +38,8 @@ export interface Ticket {
   status?: TicketStatus;
   imageBase64?: string;
   paidById?: string;
+  /** Participantes sin cuenta (o sin vincular) que el propietario ha marcado como pagados. */
+  paidPersonIds?: string[];
   participants: Person[];
   lines: TicketLine[];
   discardedLines: TicketLine[]; // Nuevo: para elementos quitados del cálculo
