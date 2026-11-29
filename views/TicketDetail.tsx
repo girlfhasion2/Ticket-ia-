@@ -2447,7 +2447,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                           className={`${slim} bg-[#25D366]/25 border-green-200/50 text-green-100 hover:bg-[#25D366]/35`}
                         >
                           <MessageCircle size={15} />
-                          {isDraft ? 'Pedir visto bueno' : 'Compartir'}
+                          Compartir
                         </a>
                       )}
                       {canReopen && (
