@@ -130,7 +130,7 @@ const PaymentPill: React.FC<{ state: PaymentUiState }> = ({ state }) => {
         <Check size={11} strokeWidth={3.5} /> Pagado
       </span>
     );
-  if (state === 'conf') return <span className={`${base} bg-amber-100 text-amber-800`}>Pagado, falta confirmar</span>;
+  if (state === 'conf') return <span className={`${base} bg-yellow-100 text-yellow-800`}>Pagado, falta confirmar</span>;
   return <span className={`${base} bg-red-100 text-red-700`}>Sin pagar</span>;
 };
 
@@ -2517,7 +2517,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
             } else {
               actions = (
                 <button type="button" disabled={busy} onClick={() => changeFriendPayment(person, 'reopen')} className={`${btn} bg-gray-100 hover:bg-gray-200 text-gray-600`}>
-                  <Undo2 size={16} /> Deshacer
+                  <Undo2 size={16} /> Marcar como sin pagar
                 </button>
               );
             }
@@ -2530,7 +2530,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
           } else {
             actions = (
               <button type="button" onClick={() => togglePaidManually(person)} className={`${btn} bg-gray-100 hover:bg-gray-200 text-gray-600`}>
-                <Undo2 size={16} /> Deshacer
+                <Undo2 size={16} /> Marcar como sin pagar
               </button>
             );
           }

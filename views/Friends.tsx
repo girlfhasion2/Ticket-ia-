@@ -618,7 +618,7 @@ const Friends: React.FC<FriendsProps> = ({
     let value = formatMoney(open.length > 0 ? Math.abs(net) : 0);
     let note = '';
     if (allSent) {
-      boxClass = 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+      boxClass = 'bg-yellow-50 text-yellow-800 border border-yellow-200';
       if (dirs.has('iOwe')) {
         label = `Pago enviado a ${selected.name}`;
         note = `Esperando a que ${selected.name} lo confirme. Hasta entonces no cuenta como pagado.`;
@@ -804,7 +804,7 @@ const Friends: React.FC<FriendsProps> = ({
                   stClass = 'bg-green-100 text-green-700';
                   if (!mine) secondary = { label: 'Deshacer', onClick: () => reopenEntry(selected, e) };
                 } else if (e.status === 'sent') {
-                  stClass = 'bg-indigo-100 text-indigo-700';
+                  stClass = 'bg-yellow-100 text-yellow-800';
                   if (mine) {
                     stLabel = `Enviado · esperando a ${selected.name}`;
                     secondary = { label: 'Deshacer', onClick: () => undoEntry(e) };
