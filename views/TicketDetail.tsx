@@ -6,7 +6,7 @@ import {
   ArrowLeft, ArrowRight, Camera, Images, Trash2, Plus, Users,
   AlertCircle, Info, CheckCircle2, RefreshCw, UserPlus, X, Undo2, ArchiveX,
   Maximize2, Sparkles, MessageCircle, CreditCard, RotateCcw, Check, Download,
-  ChevronDown, UserRound, Wallet, Search
+  ChevronDown, UserRound, Wallet, Search, Clock, Circle, MoreHorizontal
 } from 'lucide-react';
 import LiveCameraModal from '../components/LiveCameraModal';
 import TicketSharePanel from '../components/TicketSharePanel';
@@ -126,12 +126,21 @@ const PaymentPill: React.FC<{ state: PaymentUiState }> = ({ state }) => {
     );
   if (state === 'ok')
     return (
-      <span className={`${base} bg-green-100 text-green-700`}>
+      <span className={`${base} bg-green-50 text-green-700`}>
         <Check size={11} strokeWidth={3.5} /> Pagado
       </span>
     );
-  if (state === 'conf') return <span className={`${base} bg-yellow-100 text-yellow-800`}>Pagado, falta confirmar</span>;
-  return <span className={`${base} bg-red-100 text-red-700`}>Sin pagar</span>;
+  if (state === 'conf')
+    return (
+      <span className={`${base} bg-yellow-100 text-yellow-800`}>
+        <Clock size={11} strokeWidth={2.8} /> Por confirmar
+      </span>
+    );
+  return (
+    <span className={`${base} bg-red-100 text-red-700`}>
+      <Circle size={11} strokeWidth={2.8} /> Sin pagar
+    </span>
+  );
 };
 
 const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, onBack }) => {
@@ -174,6 +183,8 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   const [statusReload, setStatusReload] = useState(0);
   const [paymentBusyId, setPaymentBusyId] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [payFilter, setPayFilter] = useState<'todos' | 'sin' | 'conf' | 'ok'>('todos');
+  const [showHeroMenu, setShowHeroMenu] = useState(false);
   const autoPayRef = useRef<() => void>();
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -945,6 +956,25 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   );
   const paidCount = payingPeople.filter((p) => paymentStateOf(p) === 'ok').length;
   const allPaid = payingPeople.length > 0 && paidCount === payingPeople.length;
+  const showPayStates = paymentTracked && ticket.participants.length > 1;
+  const stateCounts = { todos: ticket.participants.length, sin: 0, conf: 0, ok: 0 };
+  ticket.participants.forEach((p) => {
+    const st = paymentStateOf(p);
+    if (st === 'sin') stateCounts.sin++;
+    else if (st === 'conf') stateCounts.conf++;
+    else if (st === 'ok' || st === 'payer') stateCounts.ok++;
+  });
+  const collectedAmount = ticket.participants.reduce((acc, p) => {
+    const st = paymentStateOf(p);
+    return st === 'ok' || st === 'payer' ? acc + (userTotals[p.id] || 0) : acc;
+  }, 0);
+  const pendingAmount = Math.max(0, settledSum - collectedAmount);
+  const activeFilter = showPayStates ? payFilter : 'todos';
+  const visibleParticipants = ticket.participants.filter((p) => {
+    if (activeFilter === 'todos') return true;
+    const st = paymentStateOf(p);
+    return activeFilter === 'ok' ? st === 'ok' || st === 'payer' : st === activeFilter;
+  });
   autoPayRef.current = () => {
     if (ticket.status === 'repartido' && allPaid) void persistTicket({ ...ticket, status: 'pagado' });
   };
@@ -2360,65 +2390,104 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 {ticket.status === 'pagado' ? 'Ticket pagado' : 'Resumen de Cuenta'}
               </p>
               <h2 className="text-6xl font-black mb-5 tracking-tighter text-center tabular-nums">{formatMoney(totalRepartido)}</h2>
-              <div className="h-4 bg-black/10 rounded-full overflow-hidden p-1">
-                <div className="h-full bg-white rounded-full transition-all duration-1000 ease-out" style={{ width: `${Math.min(100, ticket.totalAmount > 0 ? (totalRepartido / ticket.totalAmount) * 100 : 0)}%` }} />
-              </div>
-              <div className="mt-5 flex justify-between gap-2 text-[11px] font-black uppercase tracking-widest opacity-90">
-                <span className="bg-black/20 px-3 py-1 rounded-full">TICKET: {formatMoney(ticket.totalAmount)}</span>
-                <span className={`px-3 py-1 rounded-full ${isRepartoCompleto ? 'bg-white/20' : 'bg-amber-500'}`}>{isRepartoCompleto ? 'TODO OK' : `REPARTIDO: ${formatMoney(totalRepartido)}`}</span>
-              </div>
+              {showPayStates && settledSum > 0 ? (
+                <>
+                  <div className="h-3.5 bg-black/20 rounded-full overflow-hidden">
+                    <div className="h-full bg-white rounded-full transition-all duration-700 ease-out" style={{ width: `${ticket.status === 'pagado' ? 100 : Math.min(100, (collectedAmount / settledSum) * 100)}%` }} />
+                  </div>
+                  <div className="mt-2 flex justify-between text-[11px] font-bold text-white/90">
+                    {ticket.status === 'pagado' ? (
+                      <span className="w-full text-center font-black tracking-widest uppercase">Todo cobrado</span>
+                    ) : (
+                      <>
+                        <span>Cobrado {formatMoney(collectedAmount)}</span>
+                        <span>Falta {formatMoney(pendingAmount)}</span>
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="h-4 bg-black/10 rounded-full overflow-hidden p-1">
+                    <div className="h-full bg-white rounded-full transition-all duration-1000 ease-out" style={{ width: `${Math.min(100, ticket.totalAmount > 0 ? (totalRepartido / ticket.totalAmount) * 100 : 0)}%` }} />
+                  </div>
+                  <div className="mt-5 flex justify-between gap-2 text-[11px] font-black uppercase tracking-widest opacity-90">
+                    <span className="bg-black/20 px-3 py-1 rounded-full">TICKET: {formatMoney(ticket.totalAmount)}</span>
+                    <span className={`px-3 py-1 rounded-full ${isRepartoCompleto ? 'bg-white/20' : 'bg-amber-500'}`}>{isRepartoCompleto ? 'TODO OK' : `REPARTIDO: ${formatMoney(totalRepartido)}`}</span>
+                  </div>
+                </>
+              )}
 
-              {/* Acciones del ticket, dentro de la caja del resumen */}
-              {((!ticket.status || ticket.status === 'borrador') && isRepartoCompleto) || ticket.status === 'repartido' || ticket.status === 'pagado' ? (
-                <div className="mt-5 pt-5 border-t border-white/20 space-y-2.5">
-                  {ticket.status === 'repartido' && payingPeople.length > 0 && (
-                    <p className="text-center text-xs font-black uppercase tracking-widest text-white/90">
-                      {paidCount} de {payingPeople.length} han pagado
-                    </p>
-                  )}
-                  {(!ticket.status || ticket.status === 'borrador') && isRepartoCompleto && (
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange('repartido')}
-                      className="w-full py-3.5 px-5 rounded-2xl bg-white text-indigo-800 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
-                    >
-                      <CreditCard size={18} />
-                      Confirmar reparto
-                    </button>
-                  )}
-                  {ticket.status !== undefined && ticket.status !== 'borrador' && hasAssignedItems && (
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full py-3.5 px-5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
-                    >
-                      <MessageCircle size={18} />
-                      Compartir por WhatsApp
-                    </a>
-                  )}
-                  {ticket.status === 'repartido' && (
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange('pagado')}
-                      className="w-full py-3.5 px-5 rounded-2xl bg-green-500 hover:bg-green-400 text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 active-scale transition-colors"
-                    >
-                      <CheckCircle2 size={18} />
-                      Marcar como pagado
-                    </button>
-                  )}
-                  {(ticket.status === 'repartido' || ticket.status === 'pagado') && (
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange('borrador')}
-                      className="w-full py-3 px-5 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 active-scale transition-colors"
-                    >
-                      <RotateCcw size={16} />
-                      Reabrir ticket
-                    </button>
-                  )}
-                </div>
-              ) : null}
+              {/* Acción principal + menú, dentro de la caja del resumen */}
+              {(() => {
+                const isDraft = !ticket.status || ticket.status === 'borrador';
+                const hasMenu = ticket.status === 'repartido' || ticket.status === 'pagado';
+                const showWhatsapp = !isDraft && hasAssignedItems;
+                const showConfirm = isDraft && isRepartoCompleto;
+                if (!showWhatsapp && !showConfirm && !hasMenu) return null;
+                const menuItem = 'w-full min-h-[48px] px-4 flex items-center gap-3 text-sm font-bold text-left active-scale';
+                return (
+                  <div className="mt-5 flex gap-2 relative">
+                    {showConfirm && (
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange('repartido')}
+                        className="flex-1 min-h-[48px] px-4 rounded-2xl bg-white text-indigo-800 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
+                      >
+                        <CreditCard size={18} />
+                        Confirmar reparto
+                      </button>
+                    )}
+                    {showWhatsapp && (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 min-h-[48px] px-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
+                      >
+                        <MessageCircle size={18} />
+                        Compartir por WhatsApp
+                      </a>
+                    )}
+                    {hasMenu && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label="Más acciones"
+                          aria-expanded={showHeroMenu}
+                          onClick={() => setShowHeroMenu((v) => !v)}
+                          className="w-12 min-h-[48px] rounded-2xl bg-white/20 hover:bg-white/30 flex items-center justify-center active-scale shrink-0"
+                        >
+                          <MoreHorizontal size={22} />
+                        </button>
+                        {showHeroMenu && (
+                          <>
+                            <div className="fixed inset-0 z-[60]" onClick={() => setShowHeroMenu(false)} />
+                            <div className="absolute right-0 top-full mt-2 w-56 max-w-[calc(100vw-3rem)] bg-white text-gray-900 rounded-2xl shadow-2xl overflow-hidden z-[70]">
+                              {ticket.status === 'repartido' && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setShowHeroMenu(false); handleStatusChange('pagado'); }}
+                                  className={`${menuItem} text-green-700`}
+                                >
+                                  <CheckCircle2 size={18} /> Marcar como pagado
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => { setShowHeroMenu(false); setPayFilter('todos'); handleStatusChange('borrador'); }}
+                                className={`${menuItem} text-gray-600 ${ticket.status === 'repartido' ? 'border-t border-gray-100' : ''}`}
+                              >
+                                <RotateCcw size={16} /> Reabrir ticket
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {isRepartoCompleto && roundingDiff >= 0.01 && (
@@ -2454,9 +2523,41 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
             )}
 
             <div className="space-y-4">
-              <h3 className="font-black text-gray-900 px-2 flex items-center gap-2 uppercase text-[10px] tracking-widest"><Users size={18} className="text-indigo-600" />Cuentas por Persona</h3>
+              {showPayStates && (
+                <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Filtrar por estado de pago">
+                  {([
+                    ['todos', 'Todos', null],
+                    ['sin', 'Sin pagar', 'bg-red-500'],
+                    ['conf', 'Por confirmar', 'bg-yellow-500'],
+                    ['ok', 'Pagados', 'bg-green-600'],
+                  ] as const).map(([key, label, dot]) => {
+                    const on = activeFilter === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setPayFilter(key)}
+                        className={`min-h-[52px] rounded-2xl border-2 px-1 py-1.5 flex flex-col items-center justify-center leading-tight active-scale transition-colors ${
+                          on ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-700'
+                        }`}
+                      >
+                        <span className="text-lg font-black tabular-nums">{stateCounts[key]}</span>
+                        <span className="flex items-center gap-1 text-[10px] font-black tracking-tight">
+                          {dot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />}
+                          {label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <h3 className="font-black text-gray-900 px-2 flex items-center gap-2 uppercase text-[10px] tracking-widest"><Users size={18} className="text-indigo-600" />Cuentas por Persona{activeFilter !== 'todos' ? ` · ${visibleParticipants.length}` : ''}</h3>
               <div className="grid gap-4">
-                {ticket.participants.map(p => {
+                {visibleParticipants.length === 0 && (
+                  <p className="text-center py-6 text-sm font-bold text-gray-400">Nadie en este estado.</p>
+                )}
+                {visibleParticipants.map(p => {
                   const amount = userTotals[p.id] || 0;
                   const share = totalRepartido > 0 ? (amount / totalRepartido) * 100 : 0;
                   const payState = paymentStateOf(p);
