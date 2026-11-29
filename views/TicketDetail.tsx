@@ -183,6 +183,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   const [statusReload, setStatusReload] = useState(0);
   const [paymentBusyId, setPaymentBusyId] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [showRoundingInfo, setShowRoundingInfo] = useState(false);
   const [payFilter, setPayFilter] = useState<'todos' | 'sin' | 'conf' | 'ok'>('todos');
   const autoPayRef = useRef<() => void>();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -2387,10 +2388,35 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
 
         {activeTab === 'summary' && (
           <div className="space-y-6 pb-20 animate-in fade-in duration-500">
-            <div className={`rounded-[2rem] p-6 text-white shadow-2xl transition-colors duration-700 ${ticket.status === 'pagado' ? 'bg-green-600' : 'bg-indigo-700'}`}>
+            <div className={`relative rounded-[2rem] p-6 text-white shadow-2xl transition-colors duration-700 ${ticket.status === 'pagado' ? 'bg-green-600' : 'bg-indigo-700'}`}>
               <p className="text-white/70 text-[10px] font-black uppercase tracking-[0.2em] mb-2 text-center">
                 {ticket.status === 'pagado' ? 'Ticket pagado' : 'Resumen de Cuenta'}
               </p>
+              {isRepartoCompleto && roundingDiff >= 0.01 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Por qué la suma no coincide con el ticket"
+                    aria-expanded={showRoundingInfo}
+                    onClick={() => setShowRoundingInfo(v => !v)}
+                    className="absolute right-3 top-3 w-11 h-11 rounded-full flex items-center justify-center text-white/80 hover:bg-white/15 active-scale"
+                  >
+                    <Info size={20} />
+                  </button>
+                  {showRoundingInfo && (
+                    <>
+                      <div className="fixed inset-0 z-[60]" onClick={() => setShowRoundingInfo(false)} />
+                      <div className="absolute left-3 right-3 top-14 z-[70] bg-white text-gray-900 rounded-2xl shadow-2xl p-4 text-xs font-bold leading-relaxed">
+                        Suma de personas <span className="font-black">{formatMoney(settledSum)}</span> · Ticket{' '}
+                        <span className="font-black">{formatMoney(ticket.totalAmount)}</span>
+                        <span className="block font-semibold text-gray-600 mt-1">
+                          Los {formatMoney(roundingDiff)} de diferencia vienen de redondear hacia arriba, en los casos que corresponda, lo que paga cada persona.
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
               <h2 className={`text-6xl font-black tracking-tighter text-center tabular-nums ${showPayStates && settledSum > 0 ? 'mb-5' : 'mb-2'}`}>{formatMoney(totalRepartido)}</h2>
               {showPayStates && settledSum > 0 ? (
                 <>
@@ -2428,23 +2454,23 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 const slim = 'flex-1 min-h-[40px] px-3 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-scale transition-colors border';
                 return (
                   <div className="mt-5 space-y-2">
-                    {showConfirm && (
-                      <button
-                        type="button"
-                        onClick={() => handleStatusChange('repartido')}
-                        className="w-full min-h-[48px] px-4 rounded-2xl bg-white text-indigo-800 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
-                      >
-                        <CreditCard size={18} />
-                        Confirmar reparto
-                      </button>
-                    )}
                     <div className="flex gap-2">
+                      {showConfirm && (
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange('repartido')}
+                          className="flex-[1.4] min-h-[44px] px-3 rounded-xl bg-white text-indigo-800 font-black text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active-scale transition-colors"
+                        >
+                          <CreditCard size={16} />
+                          Confirmar reparto
+                        </button>
+                      )}
                       {showWhatsapp && (
                         <a
                           href={whatsappUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className={`${slim} bg-[#25D366]/25 border-green-200/50 text-green-100 hover:bg-[#25D366]/35`}
+                          className={`${slim} ${showConfirm ? 'min-h-[44px]' : ''} bg-[#25D366]/25 border-green-200/50 text-green-100 hover:bg-[#25D366]/35`}
                         >
                           <MessageCircle size={15} />
                           Compartir
@@ -2465,19 +2491,6 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 );
               })()}
             </div>
-
-            {isRepartoCompleto && roundingDiff >= 0.01 && (
-              <div className="bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex gap-2.5 items-start">
-                <Info size={18} className="text-indigo-700 shrink-0 mt-0.5" />
-                <p className="text-xs font-bold text-indigo-900 leading-relaxed">
-                  Suma de personas <span className="font-black">{formatMoney(settledSum)}</span> · Ticket{' '}
-                  <span className="font-black">{formatMoney(ticket.totalAmount)}</span>
-                  <span className="block font-semibold text-indigo-700">
-                    Los {formatMoney(roundingDiff)} de diferencia vienen de redondear hacia arriba, en los casos que corresponda, lo que paga cada persona.
-                  </span>
-                </p>
-              </div>
-            )}
 
             {pendingAssignments.length > 0 && (
               <div className="bg-amber-50 border-2 border-amber-100 p-6 rounded-3xl animate-in shake duration-500">
@@ -2514,11 +2527,11 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                         type="button"
                         aria-pressed={on}
                         onClick={() => setPayFilter(key)}
-                        className={`min-h-[52px] rounded-2xl border-2 px-1 py-1.5 flex flex-col items-center justify-center leading-tight active-scale transition-colors ${
+                        className={`min-h-[42px] rounded-xl border-2 px-1 py-1 flex flex-col items-center justify-center leading-none active-scale transition-colors ${
                           on ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-700'
                         }`}
                       >
-                        <span className="text-lg font-black tabular-nums">{stateCounts[key]}</span>
+                        <span className="text-sm font-black tabular-nums leading-none mb-0.5">{stateCounts[key]}</span>
                         <span className="flex items-center gap-1 text-[10px] font-black tracking-tight">
                           {dot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />}
                           {label}
