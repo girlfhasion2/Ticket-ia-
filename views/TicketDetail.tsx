@@ -3,10 +3,10 @@ import { db } from '../db';
 import { Ticket, Person, TicketLine, Assignment, Category } from '../types';
 import { parseTicketImage } from '../geminiService';
 import {
-  ArrowLeft, Camera, Images, Trash2, Plus, Users,
+  ArrowLeft, ArrowRight, Camera, Images, Trash2, Plus, Users,
   AlertCircle, Info, CheckCircle2, RefreshCw, UserPlus, X, Undo2, ArchiveX,
   Maximize2, Sparkles, MessageCircle, CreditCard, RotateCcw, Check, Download,
-  ChevronDown, UserRound
+  ChevronDown, UserRound, Wallet, Search
 } from 'lucide-react';
 import LiveCameraModal from '../components/LiveCameraModal';
 import TicketSharePanel from '../components/TicketSharePanel';
@@ -119,7 +119,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
       : null
   );
   const [categories, setCategories] = useState<Category[]>([]);
-  const [activeTab, setActiveTab] = useState<'info' | 'items' | 'split' | 'summary'>('info');
+  const [activeTab, setActiveTab] = useState<'ticket' | 'items' | 'people' | 'split' | 'summary'>('ticket');
   const [splitMode, setSplitMode] = useState<'by-product' | 'by-person'>(() => {
     try {
       return localStorage.getItem(SPLIT_MODE_STORAGE_KEY) === 'by-person'
@@ -146,6 +146,8 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   const [showCameraModal, setShowCameraModal] = useState(false);
   const [showImageLightbox, setShowImageLightbox] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showPayerSheet, setShowPayerSheet] = useState(false);
+  const [payerSearch, setPayerSearch] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -163,7 +165,21 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   useEffect(() => {
     setRetainedLineIds([]);
     setIsPersonPickerOpen(false);
+    setShowPayerSheet(false);
+    setPayerSearch('');
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!showPayerSheet) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowPayerSheet(false);
+        setPayerSearch('');
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showPayerSheet]);
 
   useEffect(() => {
     if (!isPersonPickerOpen) return;
@@ -508,7 +524,8 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
         personIds: asgn.personIds.filter(pid => pid !== id)
       })).filter(asgn => asgn.personIds.length > 0)
     }));
-    saveTicketAndSyncTotal({ ...ticket, participants, lines });
+    const nextPaidById = ticket.paidById === id ? undefined : ticket.paidById;
+    saveTicketAndSyncTotal({ ...ticket, participants, lines, paidById: nextPaidById });
   };
 
   const handleConfirmDelete = async () => {
@@ -880,6 +897,61 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     return `https://wa.me/?text=${encodeURIComponent(sections.join('\n'))}`;
   })();
 
+  const paidByPerson =
+    ticket.participants.length > 0
+      ? ticket.participants.find(p => p.id === ticket.paidById) || ticket.participants[0]
+      : null;
+
+  const handleSelectPayer = (personId: string) => {
+    setShowPayerSheet(false);
+    setPayerSearch('');
+    if (ticket.paidById === personId) return;
+    persistTicket({ ...ticket, paidById: personId });
+  };
+
+  const hasMerchant = !!(
+    ticket.merchant &&
+    ticket.merchant.trim() &&
+    ticket.merchant.trim().toLowerCase() !== 'null'
+  );
+  const steps: {
+    id: 'ticket' | 'items' | 'people' | 'split' | 'summary';
+    num: number;
+    label: string;
+    isDone: boolean;
+  }[] = [
+    {
+      id: 'ticket',
+      num: 1,
+      label: 'Ticket',
+      isDone: hasMerchant || ticket.totalAmount > 0 || !!ticket.imageBase64,
+    },
+    {
+      id: 'items',
+      num: 2,
+      label: 'Productos',
+      isDone: ticket.lines.length > 0,
+    },
+    {
+      id: 'people',
+      num: 3,
+      label: 'Personas',
+      isDone: ticket.participants.length > 0,
+    },
+    {
+      id: 'split',
+      num: 4,
+      label: 'Reparto',
+      isDone: ticket.lines.length > 0 && ticket.participants.length > 0 && pendingCount === 0,
+    },
+    {
+      id: 'summary',
+      num: 5,
+      label: 'Resumen',
+      isDone: false,
+    },
+  ];
+
   return (
     <div className="flex flex-col h-full bg-white">
       <header className="p-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-20 shrink-0">
@@ -903,31 +975,64 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
         </button>
       </header>
 
-      <div className="flex border-b border-gray-100 text-[10px] sm:text-xs font-black sticky top-[68px] bg-white z-20 shrink-0 uppercase tracking-wider sm:tracking-widest shadow-sm">
-        {(['info', 'items', 'split', 'summary'] as const).map((tab) => {
-          const isActive = activeTab === tab;
-          const isSplitTabWithProgress = tab === 'split' && showSplitProgress;
+      <nav
+        aria-label="Pasos del ticket"
+        className="flex items-stretch border-b border-gray-100 sticky top-[68px] bg-white z-20 shrink-0 px-2 shadow-sm"
+      >
+        {steps.map((step, idx) => {
+          const isActive = activeTab === step.id;
+          const prevDone = idx > 0 && steps[idx - 1].isDone;
+          const isSplitTabWithProgress = step.id === 'split' && showSplitProgress;
+
           return (
             <button
-              key={tab}
+              key={step.id}
               type="button"
-              onClick={() => setActiveTab(tab)}
-              className={`relative flex-1 min-w-0 py-4 px-1 flex items-center justify-center whitespace-nowrap transition-colors ${
-                isActive ? 'text-indigo-600 bg-indigo-50/30' : 'text-gray-400'
-              }`}
+              onClick={() => setActiveTab(step.id)}
+              aria-current={isActive ? 'step' : undefined}
+              className="relative flex-1 min-w-0 min-h-[58px] py-2 px-0.5 flex flex-col items-center justify-center focus:outline-none active-scale"
             >
-              <span className="inline-flex items-center justify-center gap-1 h-[18px] leading-none">
-                <span>
-                  {tab === 'info' && 'General'}
-                  {tab === 'items' && 'Productos'}
-                  {tab === 'split' && 'Reparto'}
-                  {tab === 'summary' && 'Resumen'}
+              {idx > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-[22px] left-0 right-1/2 h-[2px] ${
+                    prevDone ? 'bg-indigo-600' : 'bg-gray-200'
+                  }`}
+                />
+              )}
+              {idx < steps.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-[22px] left-1/2 right-0 h-[2px] ${
+                    step.isDone ? 'bg-indigo-600' : 'bg-gray-200'
+                  }`}
+                />
+              )}
+
+              <span className="relative z-10 inline-flex items-center justify-center">
+                <span
+                  className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center transition-colors tabular-nums ${
+                    isActive
+                      ? 'bg-white border-2 border-indigo-600 text-indigo-600 shadow-sm'
+                      : step.isDone
+                      ? 'bg-indigo-600 border-2 border-indigo-600 text-white'
+                      : 'bg-gray-200 border-2 border-gray-200 text-gray-600'
+                  }`}
+                >
+                  {isActive ? (
+                    step.num
+                  ) : step.isDone ? (
+                    <Check size={14} strokeWidth={3.5} />
+                  ) : (
+                    step.num
+                  )}
                 </span>
-                {isSplitTabWithProgress && (
-                  pendingCount > 0 ? (
+
+                {isSplitTabWithProgress &&
+                  (pendingCount > 0 ? (
                     <span
                       aria-label={`${pendingCount} productos pendientes`}
-                      className={`min-w-[17px] h-[17px] rounded-full bg-amber-400 text-amber-950 text-[10px] font-black leading-none inline-flex items-center justify-center shrink-0 tabular-nums ${
+                      className={`absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] rounded-full bg-amber-400 text-amber-950 text-[10px] font-black leading-none inline-flex items-center justify-center shrink-0 tabular-nums border border-white ${
                         pendingCount > 9 ? 'px-1' : ''
                       }`}
                     >
@@ -936,111 +1041,32 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                   ) : (
                     <span
                       aria-label="Todo repartido"
-                      className="w-[17px] h-[17px] rounded-full bg-green-600 text-white inline-flex items-center justify-center shrink-0"
+                      className="absolute -top-1.5 -right-2.5 w-[17px] h-[17px] rounded-full bg-green-600 text-white inline-flex items-center justify-center shrink-0 border border-white"
                     >
                       <Check size={11} strokeWidth={3.5} />
                     </span>
-                  )
-                )}
+                  ))}
               </span>
 
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-indigo-600"
-                />
-              )}
+              <span
+                className={`mt-1 text-[10px] leading-none whitespace-nowrap tracking-tight ${
+                  isActive
+                    ? 'text-indigo-600 font-black'
+                    : step.isDone
+                    ? 'text-gray-700 font-bold'
+                    : 'text-gray-500 font-bold'
+                }`}
+              >
+                {step.label}
+              </span>
             </button>
           );
         })}
-      </div>
+      </nav>
 
       <div className="flex-1 p-4 overflow-y-auto">
-        {activeTab === 'info' && (
+        {activeTab === 'ticket' && (
           <div className="space-y-6 pb-10">
-            <div className="bg-gray-50 p-5 rounded-2xl space-y-5 border border-gray-100 shadow-inner">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Establecimiento</label>
-                <input type="text" placeholder="Sin nombre" value={merchantInputValue} onChange={(e) => saveTicketAndSyncTotal({...ticket, merchant: e.target.value})} className="w-full bg-transparent border-b border-gray-200 py-1 font-bold text-xl text-indigo-900 focus:outline-none focus:border-indigo-500 transition-colors" />
-              </div>
-              <div className="space-y-1">
-                <label
-                  htmlFor="ticket-category-select"
-                  className="text-[10px] font-black text-gray-400 uppercase tracking-widest block"
-                >
-                  Categoría
-                </label>
-                <select
-                  id="ticket-category-select"
-                  value={ticket.categoryId || ''}
-                  onChange={(e) =>
-                    saveTicketAndSyncTotal({
-                      ...ticket,
-                      categoryId: e.target.value || undefined,
-                    })
-                  }
-                  className="w-full bg-transparent border-b border-gray-200 py-1.5 font-bold text-sm text-gray-700 focus:outline-none focus:border-indigo-500 transition-colors"
-                >
-                  <option value="">Sin categoría</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-6">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Fecha</label>
-                  <input type="date" value={ticket.date} onChange={(e) => saveTicketAndSyncTotal({...ticket, date: e.target.value})} className="w-full bg-transparent border-b border-gray-200 py-1 font-bold text-gray-700 focus:outline-none focus:border-indigo-500" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Total Ticket (€)</label>
-                  <div className="text-2xl font-black text-gray-900 py-1">{formatMoney(ticket.totalAmount)}</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white border border-gray-200 p-5 rounded-3xl shadow-sm space-y-4">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <Users size={18} className="text-indigo-600" />
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Participantes</label>
-                </div>
-                <div className="bg-indigo-600 text-white text-[11px] font-black px-4 py-1.5 rounded-full">
-                  {ticket.participants.length} PERSONAS
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {ticket.participants.map(p => (
-                  <div
-                    key={p.id}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-xl text-sm font-bold ${p.userId ? 'bg-indigo-50 border-indigo-100 text-indigo-700' : 'bg-gray-100 border-gray-200 text-gray-600'}`}
-                  >
-                    {p.userId && <UserRound size={14} className="shrink-0" aria-label="Amigo de la app" />}
-                    {labelOf(p)}
-                    <button onClick={() => removeLocalParticipant(p.id)} className="hover:text-red-500 active-scale p-0.5">
-                      <X size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <ParticipantPicker
-                participants={ticket.participants}
-                onAddFree={addLocalParticipant}
-                onAddFriend={addFriendParticipant}
-              />
-              {ticket.participants.some(p => p.userId) && (
-                <p className="text-[11px] font-semibold text-gray-400">
-                  Las personas con icono son amigos de la app: verán este ticket cuando tenga productos.
-                </p>
-              )}
-            </div>
-
-            {(ticket.participants.length > 0 || ticket.lines.length > 0) && (
-              <TicketSharePanel ticketId={ticket.id} participants={ticket.participants} labelOf={labelOf} onUnlinkFriend={unlinkFriendParticipant} />
-            )}
-
             <div className="space-y-3">
               <div className="flex items-center justify-between px-1">
                 <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
@@ -1051,7 +1077,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                     type="button"
                     onClick={removeTicketImage}
                     disabled={isProcessing}
-                    className="text-[10px] font-black text-red-400 hover:text-red-600 uppercase tracking-widest active-scale disabled:opacity-40"
+                    className="min-h-[44px] px-2 text-[10px] font-black text-red-400 hover:text-red-600 uppercase tracking-widest active-scale disabled:opacity-40"
                   >
                     Quitar foto
                   </button>
@@ -1076,7 +1102,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                   <button
                     type="button"
                     onClick={() => setOcrError(null)}
-                    className="text-amber-500 hover:text-amber-700 p-0.5"
+                    className="text-amber-500 hover:text-amber-700 min-w-[44px] min-h-[44px] -m-2 flex items-center justify-center"
                     aria-label="Cerrar aviso"
                   >
                     <X size={16} />
@@ -1116,7 +1142,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                       type="button"
                       disabled={isProcessing}
                       onClick={() => setShowCameraModal(true)}
-                      className="py-3.5 px-4 rounded-2xl bg-indigo-600 text-white text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-md active-scale disabled:opacity-50"
+                      className="min-h-[44px] py-3.5 px-4 rounded-2xl bg-indigo-600 text-white text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 shadow-md active-scale disabled:opacity-50"
                     >
                       <Camera size={18} />
                       Nueva Foto
@@ -1125,7 +1151,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                       type="button"
                       disabled={isProcessing}
                       onClick={() => galleryInputRef.current?.click()}
-                      className="py-3.5 px-4 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 active-scale disabled:opacity-50"
+                      className="min-h-[44px] py-3.5 px-4 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 active-scale disabled:opacity-50"
                     >
                       <Images size={18} />
                       De Galería
@@ -1135,8 +1161,8 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                   <button
                     type="button"
                     disabled={isProcessing}
-                      onClick={() => ticket.imageBase64 && runOcrOnImage(ticket, ticket.imageBase64)}
-                    className="w-full py-3 px-4 rounded-2xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 active-scale disabled:opacity-50 transition-colors"
+                    onClick={() => ticket.imageBase64 && runOcrOnImage(ticket, ticket.imageBase64)}
+                    className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 active-scale disabled:opacity-50 transition-colors"
                   >
                     <Sparkles size={16} className="text-indigo-600" />
                     Re-escanear ticket con IA
@@ -1145,78 +1171,113 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                   <button
                     type="button"
                     onClick={saveImageToDevice}
-                    className="w-full py-3 px-4 rounded-2xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 active-scale transition-colors"
+                    className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 active-scale transition-colors"
                   >
                     <Download size={16} className="text-indigo-600" />
                     Guardar foto en el dispositivo
                   </button>
                 </div>
               ) : (
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={() => setIsDragging(false)}
-                  onDrop={handleDropImage}
-                  className={`rounded-3xl border-2 border-dashed p-6 sm:p-8 flex flex-col items-center justify-center text-center transition-colors shadow-inner ${
-                    isDragging
-                      ? 'border-indigo-500 bg-indigo-50/70'
-                      : 'border-gray-200 bg-gray-50'
-                  }`}
-                >
-                  <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mb-4">
-                    <Camera size={32} />
-                  </div>
-                  <p className="text-sm font-bold text-gray-800 mb-1">
-                    Escanear Ticket con IA
-                  </p>
-                  <p className="text-xs text-gray-500 mb-6 max-w-xs leading-relaxed">
-                    Captura el ticket en directo con la cámara o carga una foto desde tu galería.
-                  </p>
+                <>
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={handleDropImage}
+                    className={`rounded-3xl border-2 border-dashed p-6 sm:p-8 flex flex-col items-center justify-center text-center transition-colors shadow-inner ${
+                      isDragging
+                        ? 'border-indigo-500 bg-indigo-50/70'
+                        : 'border-gray-200 bg-gray-50'
+                    }`}
+                  >
+                    <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mb-4">
+                      <Camera size={32} />
+                    </div>
+                    <p className="text-sm font-bold text-gray-800 mb-1">
+                      Adjunta la foto del ticket
+                    </p>
+                    <p className="text-xs text-gray-500 mb-6 max-w-xs leading-relaxed">
+                      Escanear Ticket con IA automáticamente con la cámara o desde tu galería.
+                    </p>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
-                    <button
-                      type="button"
-                      disabled={isProcessing}
-                      onClick={() => setShowCameraModal(true)}
-                      className="py-4 px-5 rounded-2xl bg-indigo-600 text-white text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg shadow-indigo-200 active-scale disabled:opacity-50"
-                    >
-                      <Camera size={20} />
-                      Cámara en Directo
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+                      <button
+                        type="button"
+                        disabled={isProcessing}
+                        onClick={() => setShowCameraModal(true)}
+                        className="min-h-[48px] py-4 px-5 rounded-2xl bg-indigo-600 text-white text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg shadow-indigo-200 active-scale disabled:opacity-50"
+                      >
+                        <Camera size={20} />
+                        Cámara en Directo
+                      </button>
 
-                    <button
-                      type="button"
-                      disabled={isProcessing}
-                      onClick={() => galleryInputRef.current?.click()}
-                      className="py-4 px-5 rounded-2xl bg-white text-indigo-700 border-2 border-indigo-100 hover:border-indigo-200 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-sm active-scale disabled:opacity-50"
-                    >
-                      <Images size={20} />
-                      Subir de Galería
-                    </button>
+                      <button
+                        type="button"
+                        disabled={isProcessing}
+                        onClick={() => galleryInputRef.current?.click()}
+                        className="min-h-[48px] py-4 px-5 rounded-2xl bg-white text-indigo-700 border-2 border-indigo-100 hover:border-indigo-200 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-sm active-scale disabled:opacity-50"
+                      >
+                        <Images size={20} />
+                        Subir de Galería
+                      </button>
+                    </div>
                   </div>
-                </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('items')}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-700 active-scale transition-colors"
+                  >
+                    <span>¿Sin foto? Añádelo a mano</span>
+                    <ArrowRight size={15} />
+                  </button>
+                </>
               )}
+            </div>
 
-              {/* Gallery input (NO capture attribute -> opens photo library / file picker) */}
-              <input
-                ref={galleryInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleImageUpload}
-              />
-
-              {/* Native camera fallback input (WITH capture="environment" for mobile fallback) */}
-              <input
-                ref={nativeCameraInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="hidden"
-                onChange={handleImageUpload}
-              />
+            <div className="bg-gray-50 p-5 rounded-2xl space-y-5 border border-gray-100 shadow-inner">
+              <div className="space-y-1">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Establecimiento</label>
+                <input type="text" placeholder="Sin nombre" value={merchantInputValue} onChange={(e) => saveTicketAndSyncTotal({...ticket, merchant: e.target.value})} className="w-full bg-transparent border-b border-gray-200 py-1 font-bold text-xl text-indigo-900 focus:outline-none focus:border-indigo-500 transition-colors" />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="ticket-category-select"
+                  className="text-[10px] font-black text-gray-400 uppercase tracking-widest block"
+                >
+                  Categoría
+                </label>
+                <select
+                  id="ticket-category-select"
+                  value={ticket.categoryId || ''}
+                  onChange={(e) =>
+                    saveTicketAndSyncTotal({
+                      ...ticket,
+                      categoryId: e.target.value || undefined,
+                    })
+                  }
+                  className="w-full bg-transparent border-b border-gray-200 py-1.5 font-bold text-sm text-gray-700 focus:outline-none focus:border-indigo-500 transition-colors"
+                >
+                  <option value="">Sin categoría</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Fecha</label>
+                  <input type="date" value={ticket.date} onChange={(e) => saveTicketAndSyncTotal({...ticket, date: e.target.value})} className="w-full bg-transparent border-b border-gray-200 py-1 font-bold text-gray-700 focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Total Ticket (€)</label>
+                  <div className="text-2xl font-black text-gray-900 py-1 tabular-nums">{formatMoney(ticket.totalAmount)}</div>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -1290,13 +1351,145 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
           </div>
         )}
 
+        {activeTab === 'people' && (
+          <div className="space-y-4 pb-16 animate-in fade-in duration-300">
+            {ticket.participants.length > 0 && paidByPerson && (
+              <div className="bg-white border border-gray-200 p-4 rounded-3xl shadow-sm">
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2.5">
+                  Pagó el ticket
+                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="relative w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-700 font-black text-lg flex items-center justify-center shrink-0">
+                      {labelOf(paidByPerson).charAt(0).toUpperCase()}
+                      <span
+                        aria-hidden="true"
+                        className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center border-2 border-white"
+                      >
+                        <Wallet size={11} />
+                      </span>
+                    </div>
+                    <span className="font-black text-base text-gray-900 truncate">
+                      {labelOf(paidByPerson)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayerSearch('');
+                      setShowPayerSheet(true);
+                    }}
+                    className="min-h-[44px] px-4 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-black uppercase tracking-widest active-scale shrink-0"
+                  >
+                    Cambiar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-white border border-gray-200 p-4 rounded-3xl shadow-sm">
+              <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
+                Añadir participantes
+              </label>
+              <ParticipantPicker
+                participants={ticket.participants}
+                onAddFree={addLocalParticipant}
+                onAddFriend={addFriendParticipant}
+              />
+            </div>
+
+            <div className="bg-white border border-gray-200 p-5 rounded-3xl shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Users size={18} className="text-indigo-600" />
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                    Participantes · {ticket.participants.length}
+                  </span>
+                </div>
+              </div>
+
+              {ticket.participants.length === 0 ? (
+                <p className="text-xs font-semibold text-gray-400 py-2">
+                  Añade nombres o amigos de la app para empezar a repartir este ticket.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {ticket.participants.map(p => {
+                    const isPayer = paidByPerson?.id === p.id;
+                    const initial = (labelOf(p)[0] || '?').toUpperCase();
+                    return (
+                      <div
+                        key={p.id}
+                        className={`min-h-[44px] max-w-full inline-flex items-center gap-2 pl-2 pr-1 py-1 border rounded-2xl text-sm font-bold ${
+                          isPayer
+                            ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                            : p.userId
+                            ? 'bg-indigo-50 border-indigo-100 text-indigo-700'
+                            : 'bg-gray-100 border-gray-200 text-gray-700'
+                        }`}
+                      >
+                        <span
+                          className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${
+                            isPayer
+                              ? 'bg-white/20 text-white'
+                              : p.userId
+                              ? 'bg-indigo-100 text-indigo-700'
+                              : 'bg-gray-200 text-gray-700'
+                          }`}
+                        >
+                          {initial}
+                        </span>
+                        {isPayer ? (
+                          <Wallet size={14} className="shrink-0" aria-label="Pagó el ticket" />
+                        ) : (
+                          p.userId && (
+                            <UserRound size={14} className="shrink-0" aria-label="Amigo de la app" />
+                          )
+                        )}
+                        <span className="truncate min-w-0 max-w-[160px]">{labelOf(p)}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeLocalParticipant(p.id)}
+                          aria-label={`Quitar a ${labelOf(p)}`}
+                          className={`min-w-[44px] min-h-[44px] -my-1 -mr-1 flex items-center justify-center rounded-xl active-scale shrink-0 transition-colors ${
+                            isPayer
+                              ? 'text-white/80 hover:text-white'
+                              : 'text-gray-400 hover:text-red-500'
+                          }`}
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {ticket.participants.some(p => p.userId) && (
+                <p className="text-[11px] font-semibold text-gray-400">
+                  Las personas con icono son amigos de la app: verán este ticket cuando tenga productos.
+                </p>
+              )}
+            </div>
+
+            {(ticket.participants.length > 0 || ticket.lines.length > 0) && (
+              <TicketSharePanel
+                ticketId={ticket.id}
+                participants={ticket.participants}
+                labelOf={labelOf}
+                onUnlinkFriend={unlinkFriendParticipant}
+              />
+            )}
+          </div>
+        )}
+
         {activeTab === 'split' && (
           <div className="pb-20 animate-in fade-in duration-300">
              {ticket.participants.length === 0 ? (
                <div className="text-center py-20 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-200 m-4">
                  <UserPlus size={48} className="mx-auto text-gray-300 mb-4" />
-                 <p className="text-gray-500 font-bold px-8">Añade participantes en General para repartir.</p>
-                 <button onClick={() => setActiveTab('info')} className="bg-indigo-600 text-white font-black text-[10px] px-8 py-4 rounded-full mt-6 active-scale uppercase tracking-widest shadow-lg">Añadir Personas</button>
+                 <p className="text-gray-500 font-bold px-8">Añade participantes en Personas para repartir.</p>
+                 <button onClick={() => setActiveTab('people')} className="min-h-[44px] bg-indigo-600 text-white font-black text-[10px] px-8 py-4 rounded-full mt-6 active-scale uppercase tracking-widest shadow-lg">Añadir Personas</button>
                </div>
              ) : (() => {
                const activePerson =
@@ -2112,19 +2305,39 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
             <div className="space-y-4">
               <h3 className="font-black text-gray-900 px-2 flex items-center gap-2 uppercase text-[10px] tracking-widest"><Users size={18} className="text-indigo-600" />Cuentas por Persona</h3>
               <div className="grid gap-4">
-                {ticket.participants.map(p => {
-                  const amount = userTotals[p.id] || 0;
-                  const share = totalRepartido > 0 ? (amount / totalRepartido) * 100 : 0;
-                  return (
-                    <button type="button" key={p.id} onClick={() => setPersonDetailModal(p.id)} className="w-full text-left bg-white p-6 rounded-3xl border border-gray-100 flex items-center justify-between shadow-sm hover:shadow-md transition-shadow active-scale">
-                      <div className="flex items-center gap-5">
-                        <div className="w-14 h-14 bg-gradient-to-br from-indigo-50 to-indigo-100 text-indigo-700 rounded-2xl flex items-center justify-center font-black text-2xl shadow-inner">{labelOf(p)[0].toUpperCase()}</div>
-                        <div><p className="font-black text-gray-900 text-xl tracking-tight leading-none mb-1">{labelOf(p)}</p><p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">{share.toFixed(0)}% del reparto</p></div>
-                      </div>
-                      <p className="text-3xl font-black text-gray-900 tracking-tighter tabular-nums">{formatMoney(amount)}</p>
-                    </button>
-                  );
-                })}
+                {(() => {
+                  const showPayerInfo = ticket.participants.length > 1 && !!paidByPerson;
+                  return ticket.participants.map(p => {
+                    const amount = userTotals[p.id] || 0;
+                    const share = totalRepartido > 0 ? (amount / totalRepartido) * 100 : 0;
+                    const isPayer = showPayerInfo && paidByPerson?.id === p.id;
+                    return (
+                      <button type="button" key={p.id} onClick={() => setPersonDetailModal(p.id)} className="w-full text-left bg-white p-6 rounded-3xl border border-gray-100 flex items-center justify-between gap-3 shadow-sm hover:shadow-md transition-shadow active-scale">
+                        <div className="flex items-center gap-4 min-w-0 flex-1">
+                          <div className="w-14 h-14 bg-gradient-to-br from-indigo-50 to-indigo-100 text-indigo-700 rounded-2xl flex items-center justify-center font-black text-2xl shadow-inner shrink-0">{(labelOf(p)[0] || '?').toUpperCase()}</div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <p className="font-black text-gray-900 text-xl tracking-tight leading-none truncate">{labelOf(p)}</p>
+                              {isPayer && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-widest shrink-0">
+                                  <Wallet size={11} />
+                                  PAGÓ
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">{share.toFixed(0)}% del reparto</p>
+                            {showPayerInfo && !isPayer && amount > 0 && paidByPerson && (
+                              <p className="text-[11px] font-bold text-indigo-600 mt-1 truncate">
+                                Le paga a {labelOf(paidByPerson)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-3xl font-black text-gray-900 tracking-tighter tabular-nums shrink-0">{formatMoney(amount)}</p>
+                      </button>
+                    );
+                  });
+                })()}
               </div>
             </div>
 
@@ -2417,7 +2630,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
               <div className="overflow-y-auto flex-1 p-3 space-y-3 bg-gray-50/40">
                 {ticket.participants.length === 0 ? (
                   <div className="text-center py-4">
-                    <p className="text-gray-500 text-sm font-bold">Añade participantes en la pestaña General primero.</p>
+                    <p className="text-gray-500 text-sm font-bold">Añade participantes en la pestaña Personas primero.</p>
                   </div>
                 ) : (
                   <>
@@ -2582,6 +2795,155 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
           </div>
         </div>
       )}
+      {showPayerSheet && (() => {
+        const normalizedQuery = payerSearch
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .trim();
+        const filteredParticipants = ticket.participants.filter(p => {
+          if (!normalizedQuery) return true;
+          const labelNorm = labelOf(p)
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+          const nameNorm = p.name
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+          return labelNorm.includes(normalizedQuery) || nameNorm.includes(normalizedQuery);
+        });
+
+        return (
+          <div
+            onClick={() => {
+              setShowPayerSheet(false);
+              setPayerSearch('');
+            }}
+            className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-sm flex items-end justify-center"
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="payer-sheet-title"
+              className="bg-white w-full max-w-2xl rounded-t-3xl shadow-2xl border-t border-gray-100 max-h-[80vh] flex flex-col animate-in slide-in-from-bottom-4 duration-200"
+            >
+              <div className="w-10 h-1.5 bg-gray-200 rounded-full mx-auto mt-3 shrink-0" />
+
+              <div className="px-5 pt-3 pb-3 flex items-center justify-between gap-3 shrink-0">
+                <h3 id="payer-sheet-title" className="text-base font-black text-gray-900">
+                  ¿Quién ha pagado?
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPayerSheet(false);
+                    setPayerSearch('');
+                  }}
+                  aria-label="Cerrar"
+                  className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl text-gray-400 hover:text-gray-600 flex items-center justify-center active-scale"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="px-5 pb-3 shrink-0">
+                <div className="flex items-center gap-2.5 bg-gray-50 border border-gray-200 focus-within:border-indigo-400 rounded-2xl px-3.5 min-h-[44px]">
+                  <Search size={16} className="text-gray-400 shrink-0" />
+                  <input
+                    type="search"
+                    value={payerSearch}
+                    onChange={e => setPayerSearch(e.target.value)}
+                    placeholder={`Buscar entre los ${ticket.participants.length} participantes`}
+                    className="w-full min-w-0 bg-transparent py-2.5 text-sm font-bold text-gray-900 placeholder:text-gray-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 pb-6 space-y-2">
+                {filteredParticipants.length === 0 ? (
+                  <p className="text-center py-6 text-xs font-bold text-gray-400">
+                    Ningún participante coincide con tu búsqueda.
+                  </p>
+                ) : (
+                  filteredParticipants.map(p => {
+                    const isSelected = paidByPerson?.id === p.id;
+                    const initial = (labelOf(p)[0] || '?').toUpperCase();
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectPayer(p.id)}
+                        className={`w-full min-h-[52px] px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-colors active-scale ${
+                          isSelected
+                            ? 'bg-indigo-50 border-indigo-200'
+                            : 'bg-gray-50 border-gray-100 hover:border-indigo-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-9 h-9 rounded-xl font-black text-sm flex items-center justify-center shrink-0 ${
+                              isSelected
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-white border border-gray-200 text-gray-700'
+                            }`}
+                          >
+                            {initial}
+                          </span>
+                          <span className="font-black text-sm text-gray-900 truncate">
+                            {labelOf(p)}
+                          </span>
+                          {p.userId && (
+                            <UserRound
+                              size={14}
+                              className="text-indigo-500 shrink-0"
+                              aria-label="Amigo de la app"
+                            />
+                          )}
+                        </div>
+                        <span
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                            isSelected
+                              ? 'border-indigo-600 bg-indigo-600'
+                              : 'border-gray-300 bg-white'
+                          }`}
+                        >
+                          {isSelected && (
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: '#ffffff' }}
+                            />
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Gallery input (NO capture attribute -> opens photo library / file picker) */}
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleImageUpload}
+      />
+
+      {/* Native camera fallback input (WITH capture="environment" for mobile fallback) */}
+      <input
+        ref={nativeCameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handleImageUpload}
+      />
     </div>
   );
 };

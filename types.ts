@@ -37,6 +37,7 @@ export interface Ticket {
   categoryId?: string;
   status?: TicketStatus;
   imageBase64?: string;
+  paidById?: string;
   participants: Person[];
   lines: TicketLine[];
   discardedLines: TicketLine[]; // Nuevo: para elementos quitados del cálculo
