@@ -1,4 +1,5 @@
 import { Ticket } from '../types';
+import { settlePersonTotals } from './money';
 
 export interface PersonItem {
   description: string;
@@ -96,6 +97,10 @@ export function computeTicketTotals(ticket: Ticket): TicketTotals {
       amount: v.amount,
     }));
   });
+
+  // Total de cada persona: suma exacta redondeada hacia arriba al céntimo,
+  // con los importes por producto ajustados para que sumen justo ese total.
+  settlePersonTotals(totals, items);
 
   return { totals, items, pending };
 }

@@ -16,6 +16,7 @@ import { Friend } from '../friendsService';
 import { sharingService } from '../sharingService';
 import { prepareReceiptImage } from '../utils/imageUtils';
 import { formatMoney, formatPriceForInput } from '../utils/format';
+import { settlePersonTotals } from '../utils/money';
 
 const UnitsStepper: React.FC<{
   value: number;
@@ -814,7 +815,15 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     });
   });
 
+  // La comprobación de "reparto completo" usa la suma exacta, sin redondear por persona.
   const totalRepartido = Object.values(userTotals).reduce((a, b) => a + b, 0);
+  // Lo que paga cada persona se redondea hacia arriba al céntimo y sus productos se ajustan para cuadrar.
+  settlePersonTotals(
+    userTotals,
+    Object.fromEntries(
+      Object.entries(personAssignedItems).map(([pid, m]) => [pid, Array.from(m.values())])
+    )
+  );
   const isRepartoCompleto =
     pendingAssignments.length === 0 && Math.abs(totalRepartido - ticket.totalAmount) < 0.01;
   const pendingCount = ticket.lines.filter((line) => {

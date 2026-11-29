@@ -1,5 +1,6 @@
 import { Ticket } from '../types';
 import { formatAmount } from './format';
+import { settlePersonTotals } from './money';
 
 /** Devuelve true si el reparto del ticket está completo (todo asignado, suma igual al total, y total > 0) */
 export function computeRepartoCompleto(ticket: Ticket): boolean {
@@ -96,6 +97,12 @@ export function buildShareText(ticket: Ticket): string {
       });
     });
   });
+
+  const itemsByPerson: Record<string, { amount: number }[]> = {};
+  ticket.participants.forEach((p) => {
+    itemsByPerson[p.id] = Array.from(personAssignedItems[p.id]?.values() || []);
+  });
+  settlePersonTotals(userTotals, itemsByPerson);
 
   const sections: string[] = [
     `${merchantName}`,
