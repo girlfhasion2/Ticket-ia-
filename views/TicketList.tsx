@@ -4,7 +4,7 @@ import { Ticket, Category, TicketSortConfig, TicketStatus } from '../types';
 import CategoryManagerModal from '../components/CategoryManagerModal';
 import SortTicketsModal from '../components/SortTicketsModal';
 import SharedTicketsSection from '../components/SharedTicketsSection';
-import { computeRepartoCompleto, shareTicket } from '../utils/ticketShare';
+import { shareTicket } from '../utils/ticketShare';
 import { formatMoney } from '../utils/format';
 import {
   Calendar,
@@ -19,7 +19,6 @@ import {
   Tag,
   ArrowUpDown,
   MoreVertical,
-  CreditCard,
   RotateCcw,
   Share2,
   Search,
@@ -451,19 +450,6 @@ const TicketList: React.FC<TicketListProps> = ({
     }
   };
 
-  const handleUpdateStatus = async (id: string, status: TicketStatus) => {
-    setOpenMenuId(null);
-    try {
-      const t = tickets.find((tk) => tk.id === id);
-      if (!t) return;
-      const updated = { ...t, status };
-      await db.tickets.put(updated);
-      setTickets((prev) => prev.map((tk) => (tk.id === id ? updated : tk)));
-    } catch (err: any) {
-      console.warn('Error updating ticket status:', err?.message || err);
-    }
-  };
-
   const getStatusBadge = (status?: TicketStatus) => {
     if (!status || status === 'borrador') return null;
     if (status === 'repartido') {
@@ -622,52 +608,14 @@ const TicketList: React.FC<TicketListProps> = ({
                     onPointerDown={(e) => e.stopPropagation()}
                     className="absolute right-0 top-9 z-50 bg-white border border-gray-200 rounded-2xl shadow-xl min-w-[190px] py-2 overflow-hidden"
                   >
-                    {(!ticket.status || ticket.status === 'borrador') && computeRepartoCompleto(ticket) && (
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); handleUpdateStatus(ticket.id, 'repartido'); }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-orange-600 hover:bg-orange-50 transition-colors"
-                      >
-                        <CreditCard size={16} />
-                        Marcar repartido
-                      </button>
-                    )}
                     {ticket.status === 'repartido' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); handleShare(ticket); }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-indigo-600 hover:bg-indigo-50 transition-colors"
-                        >
-                          <Share2 size={16} />
-                          Compartir resumen
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); handleUpdateStatus(ticket.id, 'pagado'); }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-green-600 hover:bg-green-50 transition-colors"
-                        >
-                          <Check size={16} />
-                          Marcar como pagado
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); handleUpdateStatus(ticket.id, 'borrador'); }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 transition-colors"
-                        >
-                          <RotateCcw size={16} />
-                          Reabrir ticket
-                        </button>
-                      </>
-                    )}
-                    {ticket.status === 'pagado' && (
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); handleUpdateStatus(ticket.id, 'borrador'); }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 transition-colors"
+                        onClick={(e) => { e.stopPropagation(); handleShare(ticket); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-indigo-600 hover:bg-indigo-50 transition-colors"
                       >
-                        <RotateCcw size={16} />
-                        Reabrir ticket
+                        <Share2 size={16} />
+                        Compartir resumen
                       </button>
                     )}
                     <div className="border-t border-gray-100 my-1" />

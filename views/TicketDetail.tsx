@@ -976,7 +976,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     return activeFilter === 'ok' ? st === 'ok' || st === 'payer' : st === activeFilter;
   });
   autoPayRef.current = () => {
-    if (ticket.status === 'repartido' && allPaid) void persistTicket({ ...ticket, status: 'pagado' });
+    if (ticket.status === 'repartido' && (allPaid || payingPeople.length === 0)) void persistTicket({ ...ticket, status: 'pagado' });
   };
 
   const togglePaidManually = async (p: Person) => {
@@ -1014,6 +1014,9 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
       `*${merchantDisplayName}*`,
       `${ticket.date} · Total: ${formatMoney(ticket.totalAmount)}`,
     ];
+    if (!ticket.status || ticket.status === 'borrador') {
+      sections.push('_Propuesta de reparto: decidme si estáis de acuerdo._');
+    }
 
     participantsWithItems.forEach((p) => {
       const items = Array.from(personAssignedItems[p.id]?.values() || []);
@@ -2422,69 +2425,62 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
               {(() => {
                 const isDraft = !ticket.status || ticket.status === 'borrador';
                 const hasMenu = ticket.status === 'repartido' || ticket.status === 'pagado';
-                const showWhatsapp = !isDraft && hasAssignedItems;
                 const showConfirm = isDraft && isRepartoCompleto;
+                const showWhatsapp = hasAssignedItems && (!isDraft || isRepartoCompleto);
                 if (!showWhatsapp && !showConfirm && !hasMenu) return null;
                 const menuItem = 'w-full min-h-[48px] px-4 flex items-center gap-3 text-sm font-bold text-left active-scale';
                 return (
-                  <div className="mt-5 flex gap-2 relative">
+                  <div className="mt-5 space-y-2">
                     {showConfirm && (
                       <button
                         type="button"
                         onClick={() => handleStatusChange('repartido')}
-                        className="flex-1 min-h-[48px] px-4 rounded-2xl bg-white text-indigo-800 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
+                        className="w-full min-h-[48px] px-4 rounded-2xl bg-white text-indigo-800 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
                       >
                         <CreditCard size={18} />
                         Confirmar reparto
                       </button>
                     )}
-                    {showWhatsapp && (
-                      <a
-                        href={whatsappUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 min-h-[48px] px-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
-                      >
-                        <MessageCircle size={18} />
-                        Compartir por WhatsApp
-                      </a>
-                    )}
-                    {hasMenu && (
-                      <>
-                        <button
-                          type="button"
-                          aria-label="Más acciones"
-                          aria-expanded={showHeroMenu}
-                          onClick={() => setShowHeroMenu((v) => !v)}
-                          className="w-12 min-h-[48px] rounded-2xl bg-white/20 hover:bg-white/30 flex items-center justify-center active-scale shrink-0"
+                    <div className="flex gap-2 relative">
+                      {showWhatsapp && (
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 min-h-[48px] px-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
                         >
-                          <MoreHorizontal size={22} />
-                        </button>
-                        {showHeroMenu && (
-                          <>
-                            <div className="fixed inset-0 z-[60]" onClick={() => setShowHeroMenu(false)} />
-                            <div className="absolute right-0 top-full mt-2 w-56 max-w-[calc(100vw-3rem)] bg-white text-gray-900 rounded-2xl shadow-2xl overflow-hidden z-[70]">
-                              {ticket.status === 'repartido' && (
+                          <MessageCircle size={18} />
+                          {isDraft ? 'Pedir el visto bueno por WhatsApp' : 'Compartir por WhatsApp'}
+                        </a>
+                      )}
+                      {hasMenu && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label="Más acciones"
+                            aria-expanded={showHeroMenu}
+                            onClick={() => setShowHeroMenu((v) => !v)}
+                            className="w-12 min-h-[48px] rounded-2xl bg-white/20 hover:bg-white/30 flex items-center justify-center active-scale shrink-0"
+                          >
+                            <MoreHorizontal size={22} />
+                          </button>
+                          {showHeroMenu && (
+                            <>
+                              <div className="fixed inset-0 z-[60]" onClick={() => setShowHeroMenu(false)} />
+                              <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-3rem)] bg-white text-gray-900 rounded-2xl shadow-2xl overflow-hidden z-[70]">
                                 <button
                                   type="button"
-                                  onClick={() => { setShowHeroMenu(false); handleStatusChange('pagado'); }}
-                                  className={`${menuItem} text-green-700`}
+                                  onClick={() => { setShowHeroMenu(false); setPayFilter('todos'); handleStatusChange('borrador'); }}
+                                  className={`${menuItem} text-gray-700`}
                                 >
-                                  <CheckCircle2 size={18} /> Marcar como pagado
+                                  <RotateCcw size={16} /> Volver a editar el reparto
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => { setShowHeroMenu(false); setPayFilter('todos'); handleStatusChange('borrador'); }}
-                                className={`${menuItem} text-gray-600 ${ticket.status === 'repartido' ? 'border-t border-gray-100' : ''}`}
-                              >
-                                <RotateCcw size={16} /> Reabrir ticket
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </>
-                    )}
+                              </div>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
                 );
               })()}
