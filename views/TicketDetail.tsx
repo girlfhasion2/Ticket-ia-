@@ -6,7 +6,7 @@ import {
   ArrowLeft, ArrowRight, Camera, Images, Trash2, Plus, Users,
   AlertCircle, Info, CheckCircle2, RefreshCw, UserPlus, X, Undo2, ArchiveX,
   Maximize2, Sparkles, MessageCircle, CreditCard, RotateCcw, Check, Download,
-  ChevronDown, UserRound, Wallet, Search, Clock, Circle, MoreHorizontal
+  ChevronDown, UserRound, Wallet, Search, Clock, Circle
 } from 'lucide-react';
 import LiveCameraModal from '../components/LiveCameraModal';
 import TicketSharePanel from '../components/TicketSharePanel';
@@ -184,7 +184,6 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   const [paymentBusyId, setPaymentBusyId] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [payFilter, setPayFilter] = useState<'todos' | 'sin' | 'conf' | 'ok'>('todos');
-  const [showHeroMenu, setShowHeroMenu] = useState(false);
   const autoPayRef = useRef<() => void>();
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -2419,14 +2418,14 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 </p>
               )}
 
-              {/* Acción principal + menú, dentro de la caja del resumen */}
+              {/* Acciones del ticket, dentro de la caja del resumen */}
               {(() => {
                 const isDraft = !ticket.status || ticket.status === 'borrador';
-                const hasMenu = ticket.status === 'repartido' || ticket.status === 'pagado';
                 const showConfirm = isDraft && isRepartoCompleto;
                 const showWhatsapp = hasAssignedItems && (!isDraft || isRepartoCompleto);
-                if (!showWhatsapp && !showConfirm && !hasMenu) return null;
-                const menuItem = 'w-full min-h-[48px] px-4 flex items-center gap-3 text-sm font-bold text-left active-scale';
+                const canReopen = ticket.status === 'repartido' || ticket.status === 'pagado';
+                if (!showWhatsapp && !showConfirm && !canReopen) return null;
+                const slim = 'flex-1 min-h-[40px] px-3 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-scale transition-colors border';
                 return (
                   <div className="mt-5 space-y-2">
                     {showConfirm && (
@@ -2439,44 +2438,27 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                         Confirmar reparto
                       </button>
                     )}
-                    <div className="flex gap-2 relative">
+                    <div className="flex gap-2">
                       {showWhatsapp && (
                         <a
                           href={whatsappUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex-1 min-h-[48px] px-4 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2.5 shadow-lg active-scale transition-colors"
+                          className={`${slim} bg-[#25D366]/25 border-green-200/50 text-green-100 hover:bg-[#25D366]/35`}
                         >
-                          <MessageCircle size={18} />
-                          {isDraft ? 'Pedir el visto bueno por WhatsApp' : 'Compartir por WhatsApp'}
+                          <MessageCircle size={15} />
+                          {isDraft ? 'Pedir visto bueno' : 'Compartir'}
                         </a>
                       )}
-                      {hasMenu && (
-                        <>
-                          <button
-                            type="button"
-                            aria-label="Más acciones"
-                            aria-expanded={showHeroMenu}
-                            onClick={() => setShowHeroMenu((v) => !v)}
-                            className="w-12 min-h-[48px] rounded-2xl bg-white/20 hover:bg-white/30 flex items-center justify-center active-scale shrink-0"
-                          >
-                            <MoreHorizontal size={22} />
-                          </button>
-                          {showHeroMenu && (
-                            <>
-                              <div className="fixed inset-0 z-[60]" onClick={() => setShowHeroMenu(false)} />
-                              <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-3rem)] bg-white text-gray-900 rounded-2xl shadow-2xl overflow-hidden z-[70]">
-                                <button
-                                  type="button"
-                                  onClick={() => { setShowHeroMenu(false); setPayFilter('todos'); handleStatusChange('borrador'); }}
-                                  className={`${menuItem} text-gray-700`}
-                                >
-                                  <RotateCcw size={16} /> Volver a editar el reparto
-                                </button>
-                              </div>
-                            </>
-                          )}
-                        </>
+                      {canReopen && (
+                        <button
+                          type="button"
+                          onClick={() => { setPayFilter('todos'); handleStatusChange('borrador'); }}
+                          className={`${slim} bg-white/15 border-white/30 text-white hover:bg-white/25`}
+                        >
+                          <RotateCcw size={14} />
+                          {ticket.status === 'pagado' ? 'Reabrir' : 'Editar reparto'}
+                        </button>
                       )}
                     </div>
                   </div>
