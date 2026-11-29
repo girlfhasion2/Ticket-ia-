@@ -4,7 +4,7 @@ import { Ticket, Person, TicketLine, Assignment, Category } from '../types';
 import { parseTicketImage } from '../geminiService';
 import {
   ArrowLeft, Camera, Images, Trash2, Plus, Users,
-  AlertCircle, CheckCircle2, RefreshCw, UserPlus, X, Undo2, ArchiveX,
+  AlertCircle, Info, CheckCircle2, RefreshCw, UserPlus, X, Undo2, ArchiveX,
   Maximize2, Sparkles, MessageCircle, CreditCard, RotateCcw, Check, Download,
   ChevronDown, UserRound
 } from 'lucide-react';
@@ -16,7 +16,7 @@ import { Friend } from '../friendsService';
 import { sharingService } from '../sharingService';
 import { prepareReceiptImage } from '../utils/imageUtils';
 import { formatMoney, formatPriceForInput } from '../utils/format';
-import { settlePersonTotals } from '../utils/money';
+import { settlePersonTotals, isRoundedUp } from '../utils/money';
 
 const UnitsStepper: React.FC<{
   value: number;
@@ -818,12 +818,19 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   // La comprobación de "reparto completo" usa la suma exacta, sin redondear por persona.
   const totalRepartido = Object.values(userTotals).reduce((a, b) => a + b, 0);
   // Lo que paga cada persona se redondea hacia arriba al céntimo y sus productos se ajustan para cuadrar.
+  const rawUserTotals: Record<string, number> = { ...userTotals };
   settlePersonTotals(
     userTotals,
     Object.fromEntries(
       Object.entries(personAssignedItems).map(([pid, m]) => [pid, Array.from(m.values())])
     )
   );
+  // Personas cuyo total ha subido al redondear (para avisarlo solo cuando corresponde).
+  const roundedUpIds = new Set(
+    Object.keys(userTotals).filter((id) => isRoundedUp(rawUserTotals[id] || 0, userTotals[id] || 0))
+  );
+  const settledSum = Object.values(userTotals).reduce((a, b) => a + b, 0);
+  const roundingDiff = Math.round((settledSum - totalRepartido) * 100) / 100;
   const isRepartoCompleto =
     pendingAssignments.length === 0 && Math.abs(totalRepartido - ticket.totalAmount) < 0.01;
   const pendingCount = ticket.lines.filter((line) => {
@@ -2070,6 +2077,19 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
               </div>
             </div>
 
+            {isRepartoCompleto && roundingDiff >= 0.01 && (
+              <div className="bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex gap-2.5 items-start">
+                <Info size={18} className="text-indigo-700 shrink-0 mt-0.5" />
+                <p className="text-xs font-bold text-indigo-900 leading-relaxed">
+                  Suma de personas <span className="font-black">{formatMoney(settledSum)}</span> · Ticket{' '}
+                  <span className="font-black">{formatMoney(ticket.totalAmount)}</span>
+                  <span className="block font-semibold text-indigo-700">
+                    Los {formatMoney(roundingDiff)} de diferencia vienen de redondear hacia arriba, en los casos que corresponda, lo que paga cada persona.
+                  </span>
+                </p>
+              </div>
+            )}
+
             {pendingAssignments.length > 0 && (
               <div className="bg-amber-50 border-2 border-amber-100 p-6 rounded-3xl animate-in shake duration-500">
                 <div className="flex items-center gap-3 text-amber-800 mb-5 font-black text-xs uppercase tracking-widest"><AlertCircle size={20} />Faltan repartos</div>
@@ -2239,6 +2259,11 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Total</span>
                 <span className="text-2xl font-black text-gray-900 tabular-nums">{formatMoney(total)}</span>
               </div>
+              {roundedUpIds.has(person.id) && (
+                <p className="px-4 pb-3 -mt-1 text-right text-[11px] font-bold text-gray-400 bg-gray-50">
+                  Incluye menos de 1 céntimo de redondeo
+                </p>
+              )}
             </div>
           </div>
         );

@@ -53,3 +53,7 @@ export function settlePersonTotals(
     if (items.length > 0) items.forEach((it, idx) => (it.amount = amounts[idx]));
   });
 }
+
+/** ¿El total de una persona ha subido al redondear? (importe exacto frente al ya ajustado) */
+export const isRoundedUp = (exact: number, settled: number): boolean =>
+  settled * 100 - exact * 100 > 1e-4;
