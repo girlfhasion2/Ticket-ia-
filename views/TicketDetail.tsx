@@ -2392,7 +2392,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
               <p className="text-white/70 text-[10px] font-black uppercase tracking-[0.2em] mb-2 text-center">
                 {ticket.status === 'pagado' ? 'Ticket pagado' : 'Resumen de Cuenta'}
               </p>
-              <h2 className="text-6xl font-black mb-5 tracking-tighter text-center tabular-nums">{formatMoney(totalRepartido)}</h2>
+              <h2 className={`text-6xl font-black tracking-tighter text-center tabular-nums ${showPayStates && settledSum > 0 ? 'mb-5' : 'mb-2'}`}>{formatMoney(totalRepartido)}</h2>
               {showPayStates && settledSum > 0 ? (
                 <>
                   <div className="h-3.5 bg-black/20 rounded-full overflow-hidden">
@@ -2409,16 +2409,14 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                     )}
                   </div>
                 </>
+              ) : isRepartoCompleto ? (
+                <p className="flex items-center justify-center gap-1.5 text-sm font-black text-white">
+                  <Check size={16} strokeWidth={3.5} /> Reparto completo
+                </p>
               ) : (
-                <>
-                  <div className="h-4 bg-black/10 rounded-full overflow-hidden p-1">
-                    <div className="h-full bg-white rounded-full transition-all duration-1000 ease-out" style={{ width: `${Math.min(100, ticket.totalAmount > 0 ? (totalRepartido / ticket.totalAmount) * 100 : 0)}%` }} />
-                  </div>
-                  <div className="mt-5 flex justify-between gap-2 text-[11px] font-black uppercase tracking-widest opacity-90">
-                    <span className="bg-black/20 px-3 py-1 rounded-full">TICKET: {formatMoney(ticket.totalAmount)}</span>
-                    <span className={`px-3 py-1 rounded-full ${isRepartoCompleto ? 'bg-white/20' : 'bg-amber-500'}`}>{isRepartoCompleto ? 'TODO OK' : `REPARTIDO: ${formatMoney(totalRepartido)}`}</span>
-                  </div>
-                </>
+                <p className="flex items-center justify-center gap-1.5 text-sm font-black text-amber-200">
+                  <AlertCircle size={16} strokeWidth={2.8} /> de {formatMoney(ticket.totalAmount)} del ticket
+                </p>
               )}
 
               {/* Acción principal + menú, dentro de la caja del resumen */}
