@@ -15,6 +15,7 @@ import { useParticipantLabels } from '../hooks/useParticipantLabels';
 import { Friend } from '../friendsService';
 import { sharingService, PaymentStatus } from '../sharingService';
 import BottomSheet from '../components/BottomSheet';
+import ChangePersonSheet from '../components/ChangePersonSheet';
 import { prepareReceiptImage } from '../utils/imageUtils';
 import { formatMoney, formatPriceForInput } from '../utils/format';
 import { settlePersonTotals, isRoundedUp } from '../utils/money';
@@ -111,7 +112,6 @@ interface TicketDetailProps {
   onBack: () => void;
 }
 
-const SPLIT_MODE_STORAGE_KEY = 'ticketia_split_mode';
 
 type PaymentUiState = 'payer' | 'sin' | 'conf' | 'ok';
 
@@ -151,15 +151,8 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   );
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeTab, setActiveTab] = useState<'ticket' | 'items' | 'people' | 'split' | 'summary'>('ticket');
-  const [splitMode, setSplitMode] = useState<'by-product' | 'by-person'>(() => {
-    try {
-      return localStorage.getItem(SPLIT_MODE_STORAGE_KEY) === 'by-person'
-        ? 'by-person'
-        : 'by-product';
-    } catch {
-      return 'by-product';
-    }
-  });
+  // Al entrar al reparto se empieza siempre por producto.
+  const [splitMode, setSplitMode] = useState<'by-product' | 'by-person'>('by-product');
   const [splitFilter, setSplitFilter] = useState<'all' | 'pending' | 'person'>('all');
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [isPersonPickerOpen, setIsPersonPickerOpen] = useState(false);
@@ -184,6 +177,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   const [paymentBusyId, setPaymentBusyId] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [showRoundingInfo, setShowRoundingInfo] = useState(false);
+  const [changingPersonId, setChangingPersonId] = useState<string | null>(null);
   const [payFilter, setPayFilter] = useState<'todos' | 'sin' | 'conf' | 'ok'>('todos');
   const autoPayRef = useRef<() => void>();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -557,6 +551,22 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     saveTicketAndSyncTotal({ ...ticket, participants: [...ticket.participants, newPerson] });
   };
 
+  /** Sustituye a una persona por otra manteniendo su id: sus productos y su estado de pago se conservan. */
+  const replaceParticipant = (personId: string, next: { name: string; userId?: string }) => {
+    const old = ticket.participants.find(p => p.id === personId);
+    if (!old) return;
+    if (old.userId && old.userId !== next.userId) {
+      sharingService.removeMember(ticket.id, old.userId).catch(() => {});
+    }
+    saveTicketAndSyncTotal({
+      ...ticket,
+      participants: ticket.participants.map(p =>
+        p.id === personId ? { id: p.id, name: next.name, ...(next.userId ? { userId: next.userId } : {}) } : p
+      ),
+    });
+    setChangingPersonId(null);
+  };
+
   const unlinkFriendParticipant = (participantId: string) => {
     saveTicketAndSyncTotal({
       ...ticket,
@@ -653,11 +663,6 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     setRetainedLineIds([]);
     if (mode === 'by-product' && splitFilter === 'person') {
       setSplitFilter('all');
-    }
-    try {
-      localStorage.setItem(SPLIT_MODE_STORAGE_KEY, mode);
-    } catch {
-      // Ignorar errores de almacenamiento
     }
   };
 
@@ -936,15 +941,16 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   );
   const hasAssignedItems = participantsWithItems.length > 0;
 
+  // El que pagó se elige a mano. Solo con una persona en el ticket no hay nada que elegir.
   const paidByPerson =
-    ticket.participants.length > 0
-      ? ticket.participants.find(p => p.id === ticket.paidById) || ticket.participants[0]
-      : null;
+    ticket.participants.find(p => p.id === ticket.paidById) ||
+    (ticket.participants.length === 1 ? ticket.participants[0] : null);
+  const needsPayer = ticket.participants.length > 1 && !paidByPerson;
 
   // Estado de pago de cada persona: solo cuando el ticket está repartido o pagado.
   const paymentTracked = ticket.status === 'repartido' || ticket.status === 'pagado';
   const paymentStateOf = (p: Person, forcedPaidIds?: string[]): PaymentUiState | null => {
-    if (!paymentTracked || ticket.participants.length < 2) return null;
+    if (!paymentTracked || ticket.participants.length < 2 || !paidByPerson) return null;
     if (paidByPerson?.id === p.id) return 'payer';
     if ((userTotals[p.id] || 0) <= 0) return null;
     const member = p.userId ? friendStatuses[p.id] : undefined;
@@ -956,7 +962,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   );
   const paidCount = payingPeople.filter((p) => paymentStateOf(p) === 'ok').length;
   const allPaid = payingPeople.length > 0 && paidCount === payingPeople.length;
-  const showPayStates = paymentTracked && ticket.participants.length > 1;
+  const showPayStates = paymentTracked && ticket.participants.length > 1 && !!paidByPerson;
   const stateCounts = { todos: ticket.participants.length, sin: 0, conf: 0, ok: 0 };
   ticket.participants.forEach((p) => {
     const st = paymentStateOf(p);
@@ -976,7 +982,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     return activeFilter === 'ok' ? st === 'ok' || st === 'payer' : st === activeFilter;
   });
   autoPayRef.current = () => {
-    if (ticket.status === 'repartido' && (allPaid || payingPeople.length === 0)) void persistTicket({ ...ticket, status: 'pagado' });
+    if (ticket.status === 'repartido' && (allPaid || payingPeople.length === 0) && !needsPayer) void persistTicket({ ...ticket, status: 'pagado' });
   };
 
   const togglePaidManually = async (p: Person) => {
@@ -1066,7 +1072,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
       id: 'people',
       num: 3,
       label: 'Personas',
-      isDone: ticket.participants.length > 0,
+      isDone: ticket.participants.length > 0 && (ticket.participants.length < 2 || !!paidByPerson),
     },
     {
       id: 'split',
@@ -1077,7 +1083,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     {
       id: 'summary',
       num: 5,
-      label: 'Resumen',
+      label: 'Cuentas',
       isDone: false,
     },
   ];
@@ -1483,6 +1489,29 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
 
         {activeTab === 'people' && (
           <div className="space-y-4 pb-16 animate-in fade-in duration-300">
+            {needsPayer && (
+              <div className="bg-amber-50 border-2 border-amber-200 p-4 rounded-3xl shadow-sm">
+                <p className="text-[10px] font-black text-amber-800 uppercase tracking-widest mb-2">
+                  Falta indicar quién pagó el ticket
+                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-amber-900 min-w-0">
+                    Elígelo tú: así los pagos de los demás se cuentan bien.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayerSearch('');
+                      setShowPayerSheet(true);
+                    }}
+                    className="min-h-[44px] px-4 rounded-xl bg-amber-500 text-white text-[11px] font-black uppercase tracking-widest active-scale shrink-0"
+                  >
+                    Elegir
+                  </button>
+                </div>
+              </div>
+            )}
+
             {ticket.participants.length > 0 && paidByPerson && (
               <div className="bg-white border border-gray-200 p-4 rounded-3xl shadow-sm">
                 <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2.5">
@@ -1576,7 +1605,14 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                             <UserRound size={14} className="shrink-0" aria-label="Amigo de la app" />
                           )
                         )}
-                        <span className="truncate min-w-0 max-w-[160px]">{labelOf(p)}</span>
+                        <button
+                          type="button"
+                          onClick={() => setChangingPersonId(p.id)}
+                          aria-label={`Cambiar a ${labelOf(p)} por otra persona`}
+                          className="truncate min-w-0 max-w-[160px] min-h-[44px] text-left font-bold active-scale"
+                        >
+                          {labelOf(p)}
+                        </button>
                         <button
                           type="button"
                           onClick={() => removeLocalParticipant(p.id)}
@@ -1595,6 +1631,11 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 </div>
               )}
 
+              {ticket.participants.length > 0 && (
+                <p className="text-[11px] font-semibold text-gray-400">
+                  Toca un nombre para cambiarlo por otra persona o vincularlo con un amigo de la app: sus productos se mantienen.
+                </p>
+              )}
               {ticket.participants.some(p => p.userId) && (
                 <p className="text-[11px] font-semibold text-gray-400">
                   Las personas con icono son amigos de la app: verán este ticket cuando tenga productos.
@@ -2452,45 +2493,58 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 const canReopen = ticket.status === 'repartido' || ticket.status === 'pagado';
                 if (!showWhatsapp && !showConfirm && !canReopen) return null;
                 const slim = 'flex-1 min-h-[40px] px-3 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-scale transition-colors border';
+                const leftStyle = 'bg-white/15 border-white/30 text-white hover:bg-white/25';
                 return (
-                  <div className="mt-5 space-y-2">
-                    <div className="flex gap-2">
-                      {showConfirm && (
-                        <button
-                          type="button"
-                          onClick={() => handleStatusChange('repartido')}
-                          className="flex-[1.4] min-h-[44px] px-3 rounded-xl bg-white text-indigo-800 font-black text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active-scale transition-colors"
-                        >
-                          <CreditCard size={16} />
-                          Confirmar reparto
-                        </button>
-                      )}
-                      {showWhatsapp && (
-                        <a
-                          href={whatsappUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`${slim} ${showConfirm ? 'min-h-[44px]' : ''} bg-[#25D366]/25 border-green-200/50 text-green-100 hover:bg-[#25D366]/35`}
-                        >
-                          <MessageCircle size={15} />
-                          Compartir
-                        </a>
-                      )}
-                      {canReopen && (
-                        <button
-                          type="button"
-                          onClick={() => { setPayFilter('todos'); handleStatusChange('borrador'); }}
-                          className={`${slim} bg-white/15 border-white/30 text-white hover:bg-white/25`}
-                        >
-                          <RotateCcw size={14} />
-                          {ticket.status === 'pagado' ? 'Reabrir' : 'Editar reparto'}
-                        </button>
-                      )}
-                    </div>
+                  <div className="mt-5 flex gap-2">
+                    {/* Izquierda: lo que cambia el estado del reparto. Derecha: compartir, siempre en el mismo sitio. */}
+                    {showConfirm && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (needsPayer) setActiveTab('people');
+                          else handleStatusChange('repartido');
+                        }}
+                        className={`${slim} ${leftStyle}`}
+                      >
+                        <CreditCard size={15} />
+                        {needsPayer ? 'Indica quién pagó' : 'Confirmar reparto'}
+                      </button>
+                    )}
+                    {canReopen && (
+                      <button
+                        type="button"
+                        onClick={() => { setPayFilter('todos'); handleStatusChange('borrador'); }}
+                        className={`${slim} ${leftStyle}`}
+                      >
+                        <RotateCcw size={14} />
+                        {ticket.status === 'pagado' ? 'Reabrir' : 'Editar reparto'}
+                      </button>
+                    )}
+                    {showWhatsapp && (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`${slim} bg-[#25D366]/25 border-green-200/50 text-green-100 hover:bg-[#25D366]/35`}
+                      >
+                        <MessageCircle size={15} />
+                        Compartir
+                      </a>
+                    )}
                   </div>
                 );
               })()}
             </div>
+
+            {paymentTracked && needsPayer && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('people')}
+                className="w-full text-left bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 text-xs font-bold text-amber-900 active-scale"
+              >
+                Falta indicar quién pagó el ticket para seguir los pagos. Toca aquí para elegirlo.
+              </button>
+            )}
 
             {pendingAssignments.length > 0 && (
               <div className="bg-amber-50 border-2 border-amber-100 p-6 rounded-3xl animate-in shake duration-500">
@@ -2573,6 +2627,21 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
           </div>
         )}
       </div>
+
+      {changingPersonId && (() => {
+        const person = ticket.participants.find(p => p.id === changingPersonId);
+        if (!person) return null;
+        return (
+          <ChangePersonSheet
+            person={person}
+            participants={ticket.participants}
+            currentLabel={labelOf(person)}
+            onClose={() => setChangingPersonId(null)}
+            onPickFree={(name) => replaceParticipant(person.id, { name })}
+            onPickFriend={(f) => replaceParticipant(person.id, { name: f.displayName, userId: f.friendId })}
+          />
+        );
+      })()}
 
       {/* Ventana inferior: detalle y estado de pago de una persona (Resumen) */}
       {personDetailModal && (() => {
