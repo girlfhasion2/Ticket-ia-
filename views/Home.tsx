@@ -106,7 +106,7 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends }) => {
         {!loading && !error && allClear && (
           <div
             className="rounded-3xl p-5 flex items-center gap-3.5"
-            style={{ backgroundColor: '#312e81', color: '#ffffff' }}
+            style={{ backgroundColor: '#4338ca', color: '#ffffff' }}
           >
             <span
               className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
@@ -124,7 +124,7 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends }) => {
         )}
 
         {!loading && !error && !allClear && (
-          <div className="rounded-3xl p-5" style={{ backgroundColor: '#312e81', color: '#ffffff' }}>
+          <div className="rounded-3xl p-5" style={{ backgroundColor: '#4338ca', color: '#ffffff' }}>
             <div className="text-[10px] font-black uppercase tracking-widest" style={{ color: '#a5b4fc' }}>
               Pagos pendientes
             </div>
