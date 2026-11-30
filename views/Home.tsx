@@ -1,5 +1,10 @@
-import React from 'react';
-import { RefreshCw, AlertCircle, ArrowDown, ArrowUp, Check } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { RefreshCw, AlertCircle, ArrowDown, ArrowUp, Check, ChevronRight, Bell } from 'lucide-react';
+import { db } from '../db';
+import { Ticket, TicketStatus } from '../types';
+import { notificationsService, AppNotification } from '../notificationsService';
+import { friendsService, Friend, friendLabel } from '../friendsService';
+import { notificationText } from '../utils/notificationText';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { formatMoney } from '../utils/format';
@@ -10,6 +15,10 @@ export type BalanceFilter = 'owed' | 'owe';
 interface HomeProps {
   /** Abre Amigos con el filtro Te deben o Debes. */
   onOpenFriends: (filter: BalanceFilter) => void;
+  /** Abre Amigos en la pestaña de avisos. */
+  onOpenInbox: () => void;
+  onOpenTicket: (id: string) => void;
+  onOpenTickets: () => void;
 }
 
 const EPS = 0.005;
@@ -67,7 +76,48 @@ const Tile: React.FC<TileProps> = ({ label, amount, count, accent, chip, icon, o
   </button>
 );
 
-const Home: React.FC<HomeProps> = ({ onOpenFriends }) => {
+const STATUS_BADGE: Record<TicketStatus, { label: string; cls: string }> = {
+  borrador: { label: 'Abierto', cls: 'bg-indigo-100 text-indigo-700' },
+  repartido: { label: 'Repartido', cls: 'bg-orange-100 text-orange-700' },
+  pagado: { label: 'Pagado', cls: 'bg-green-100 text-green-700' },
+};
+
+const ticketName = (t: Ticket) =>
+  t.merchant && t.merchant.trim() && t.merchant.trim().toLowerCase() !== 'null' ? t.merchant.trim() : 'Sin nombre';
+
+const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, onOpenTickets }) => {
+  const [recentTickets, setRecentTickets] = useState<Ticket[]>([]);
+  const [recentNotices, setRecentNotices] = useState<AppNotification[]>([]);
+  const [friends, setFriends] = useState<Friend[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    db.tickets
+      .orderBy('date')
+      .reverse()
+      .toArray()
+      .then((t) => active && setRecentTickets(t.slice(0, 3)))
+      .catch(() => {});
+    notificationsService
+      .list()
+      .then((n) => active && setRecentNotices(n.slice(0, 3)))
+      .catch(() => {
+        /* sin buzón disponible: no se muestran avisos */
+      });
+    friendsService
+      .listFriends()
+      .then((f) => active && setFriends(f))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const noticeName = (n: AppNotification) => {
+    const f = n.actorId ? friends.find((x) => x.friendId === n.actorId) : undefined;
+    return f ? friendLabel(f) : n.actorName;
+  };
+
   const { summary, loading, error, reload } = useBalances();
 
   const today = format(new Date(), "EEEE d 'de' MMMM", { locale: es });
@@ -150,6 +200,74 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends }) => {
             </div>
 
           </div>
+        )}
+
+        {!loading && recentNotices.length > 0 && (
+          <section className="pt-2">
+            <div className="flex items-center justify-between px-1 mb-2">
+              <h2 className="text-[11px] font-black uppercase tracking-widest text-gray-500">Últimos avisos</h2>
+              <button type="button" onClick={onOpenInbox} className="min-h-[44px] -my-2 px-2 text-[11px] font-black text-indigo-600 active-scale">
+                Ver todos
+              </button>
+            </div>
+            <div className="space-y-2">
+              {recentNotices.map((n) => {
+                const { title, body } = notificationText(n, noticeName(n), null);
+                const unread = !n.readAt;
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={onOpenInbox}
+                    className="w-full min-h-[56px] text-left bg-white border border-gray-100 rounded-2xl px-3.5 py-3 flex items-start gap-3 active-scale"
+                  >
+                    <span className={`mt-0.5 w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${unread ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-400'}`}>
+                      <Bell size={15} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-sm leading-snug ${unread ? 'font-black text-gray-900' : 'font-bold text-gray-700'}`}>{title}</span>
+                      {body && <span className="block text-xs font-semibold text-gray-500 mt-0.5 line-clamp-2">{body}</span>}
+                    </span>
+                    {unread && <span className="mt-2 w-2 h-2 rounded-full bg-indigo-600 shrink-0" aria-label="Sin leer" />}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {!loading && recentTickets.length > 0 && (
+          <section className="pt-2">
+            <div className="flex items-center justify-between px-1 mb-2">
+              <h2 className="text-[11px] font-black uppercase tracking-widest text-gray-500">Últimos tickets</h2>
+              <button type="button" onClick={onOpenTickets} className="min-h-[44px] -my-2 px-2 text-[11px] font-black text-indigo-600 active-scale">
+                Ver todos
+              </button>
+            </div>
+            <div className="space-y-2">
+              {recentTickets.map((t) => {
+                const badge = STATUS_BADGE[t.status || 'borrador'];
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onOpenTicket(t.id)}
+                    className="w-full min-h-[56px] text-left bg-white border border-gray-100 rounded-2xl px-3.5 py-3 flex items-center gap-3 active-scale"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-black text-gray-900 truncate">{ticketName(t)}</span>
+                      <span className="block text-[11px] font-bold text-gray-400">{t.date}</span>
+                    </span>
+                    <span className="text-right shrink-0">
+                      <span className="block text-sm font-black text-gray-900 tabular-nums">{formatMoney(t.totalAmount)}</span>
+                      <span className={`inline-block mt-0.5 rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${badge.cls}`}>{badge.label}</span>
+                    </span>
+                    <ChevronRight size={18} className="text-gray-300 shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         )}
       </div>
     </div>

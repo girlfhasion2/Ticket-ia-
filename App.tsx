@@ -47,6 +47,7 @@ const App: React.FC = () => {
   const [returnToFriend, setReturnToFriend] = useState<string | null>(null);
   const [friendsInitialId, setFriendsInitialId] = useState<string | undefined>();
   const [friendsInitialFilter, setFriendsInitialFilter] = useState<'owed' | 'owe' | undefined>();
+  const [friendsInitialTab, setFriendsInitialTab] = useState<'friends' | 'inbox' | undefined>();
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
     // Un enlace de invitación llega como ?invite=TOKEN. Se guarda para sobrevivir al inicio de sesión.
     const params = new URLSearchParams(window.location.search);
@@ -239,6 +240,12 @@ const App: React.FC = () => {
               setFriendsInitialFilter(filter);
               setView('friends');
             }}
+            onOpenInbox={() => {
+              setFriendsInitialTab('inbox');
+              setView('friends');
+            }}
+            onOpenTicket={navigateToTicket}
+            onOpenTickets={() => setView('list')}
           />
         );
       case 'list':
@@ -286,6 +293,7 @@ const App: React.FC = () => {
             initialPersonId={friendsInitialId}
             onInitialConsumed={() => setFriendsInitialId(undefined)}
             initialFilter={friendsInitialFilter}
+            initialTab={friendsInitialTab}
             onInitialFilterConsumed={() => setFriendsInitialFilter(undefined)}
             onOpenShared={(id, personId) => {
               setReturnToFriend(personId || null);

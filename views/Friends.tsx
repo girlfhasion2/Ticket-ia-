@@ -33,6 +33,7 @@ import {
   needsAttention,
   AppNotification,
 } from '../notificationsService';
+import { notificationText } from '../utils/notificationText';
 import {
   buildBalances,
   isOpen,
@@ -60,6 +61,8 @@ interface FriendsProps {
   /** Filtro con el que se abre la lista (desde Inicio). */
   initialFilter?: Filter;
   onInitialFilterConsumed?: () => void;
+  /** Pestaña con la que se abre Amigos (desde Inicio). */
+  initialTab?: Tab;
 }
 
 /** Una persona con la que tengo trato: un amigo, o alguien que solo comparte tickets. */
@@ -134,10 +137,11 @@ const Friends: React.FC<FriendsProps> = ({
   initialPersonId,
   onInitialConsumed,
   initialFilter,
+  initialTab,
   onInitialFilterConsumed,
 }) => {
   const [screen, setScreen] = useState<Screen>(initialPersonId ? 'detail' : 'list');
-  const [tab, setTab] = useState<Tab>('friends');
+  const [tab, setTab] = useState<Tab>(initialTab || 'friends');
   const [filter, setFilter] = useState<Filter>(initialFilter || 'all');
   const [friends, setFriends] = useState<Friend[]>([]);
   const [requests, setRequests] = useState<FriendRequest[]>([]);
@@ -1054,43 +1058,7 @@ const Friends: React.FC<FriendsProps> = ({
               const entry = entryFor(n);
               const amount = entry ? formatMoney(entry.amount) : null;
               const actor = personById(n.actorId);
-              const merchant = n.merchant || 'Ticket sin nombre';
-
-              let title = '';
-              let body = '';
-              switch (n.type) {
-                case 'friend_request':
-                  title = `${who} quiere ser tu amigo`;
-                  break;
-                case 'friend_accepted':
-                  title = `${who} ha aceptado tu solicitud`;
-                  body = 'Ya sois amigos.';
-                  break;
-                case 'added_to_ticket':
-                  title = `${who} te ha añadido a «${merchant}»`;
-                  body = 'Ya puedes ver el reparto y lo que te toca pagar.';
-                  break;
-                case 'member_joined':
-                  title = `${who} se ha unido a «${merchant}»`;
-                  body = 'Entró con tu enlace de invitación.';
-                  break;
-                case 'payment_sent':
-                  title = `${who} dice que te ha pagado`;
-                  body = `${amount ? `${amount} del ticket` : 'Del ticket'} «${merchant}». Confírmalo cuando lo hayas recibido.`;
-                  break;
-                case 'payment_confirmed':
-                  title = `${who} ha confirmado tu pago`;
-                  body = `Ticket «${merchant}». Queda como pagado.`;
-                  break;
-                case 'payment_reopened':
-                  title = `${who} dice que no ha recibido tu pago`;
-                  body = `Ticket «${merchant}». Vuelve a estar pendiente.`;
-                  break;
-                case 'payment_reminder':
-                  title = `Recordatorio de ${who}`;
-                  body = `${amount ? `Te recuerda ${amount} del` : 'Te recuerda tu parte del'} ticket «${merchant}».`;
-                  break;
-              }
+              const { title, body } = notificationText(n, who, amount);
 
               const resolvedLabel: Record<string, string> = {
                 accepted: 'Aceptada',
