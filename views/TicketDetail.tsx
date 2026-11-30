@@ -2567,13 +2567,18 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
 
             <div className="space-y-4">
               {showPayStates && (
-                <div className="flex gap-0.5 bg-gray-200 rounded-[13px] p-[3px]" role="group" aria-label="Filtrar por estado de pago">
+                <div
+                  className="grid gap-1.5"
+                  style={{ gridTemplateColumns: '0.75fr 1fr 1.2fr 1.1fr' }}
+                  role="group"
+                  aria-label="Filtrar por estado de pago"
+                >
                   {([
-                    ['todos', 'Todos', null],
-                    ['sin', 'Sin pagar', 'bg-red-500'],
-                    ['conf', 'Por confirmar', 'bg-yellow-500'],
-                    ['ok', 'Pagados', 'bg-green-600'],
-                  ] as const).map(([key, label, dot]) => {
+                    ['todos', 'Todos', null, ''],
+                    ['sin', 'Sin pagar', Circle, 'text-red-500'],
+                    ['conf', 'Por confirmar', Clock, 'text-yellow-600'],
+                    ['ok', 'Pagados', Check, 'text-green-600'],
+                  ] as const).map(([key, label, Icon, iconColor]) => {
                     const on = activeFilter === key;
                     return (
                       <button
@@ -2581,13 +2586,15 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                         type="button"
                         aria-pressed={on}
                         onClick={() => setPayFilter(key)}
-                        className={`flex-1 min-w-0 min-h-[40px] rounded-[10px] px-0.5 flex items-center justify-center gap-1 text-[11px] font-black whitespace-nowrap active-scale transition-colors ${
-                          on ? 'bg-white text-gray-900 shadow' : 'text-gray-500'
+                        className={`min-w-0 min-h-[48px] rounded-2xl border px-1.5 flex items-center justify-between gap-1 active-scale transition-colors ${
+                          on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-gray-200 text-gray-600'
                         }`}
                       >
-                        {dot && <span className={`w-[7px] h-[7px] rounded-full shrink-0 ${dot}`} />}
-                        <span className="truncate">{label}</span>
-                        <span className="opacity-60 tabular-nums">{stateCounts[key]}</span>
+                        <span className="flex items-center gap-1 min-w-0">
+                          {Icon && <Icon size={14} strokeWidth={3} className={`shrink-0 ${on ? 'text-white' : iconColor}`} />}
+                          <span className="text-[10px] font-black leading-[1.1] text-left">{label}</span>
+                        </span>
+                        <span className="text-base font-black tabular-nums leading-none">{stateCounts[key]}</span>
                       </button>
                     );
                   })}
