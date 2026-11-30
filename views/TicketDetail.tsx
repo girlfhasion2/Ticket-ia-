@@ -2567,7 +2567,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
 
             <div className="space-y-4">
               {showPayStates && (
-                <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Filtrar por estado de pago">
+                <div className="flex gap-0.5 bg-gray-200 rounded-[13px] p-[3px]" role="group" aria-label="Filtrar por estado de pago">
                   {([
                     ['todos', 'Todos', null],
                     ['sin', 'Sin pagar', 'bg-red-500'],
@@ -2581,15 +2581,13 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                         type="button"
                         aria-pressed={on}
                         onClick={() => setPayFilter(key)}
-                        className={`min-h-[42px] rounded-xl border-2 px-1 py-1 flex flex-col items-center justify-center leading-none active-scale transition-colors ${
-                          on ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-700'
+                        className={`flex-1 min-w-0 min-h-[40px] rounded-[10px] px-0.5 flex items-center justify-center gap-1 text-[11px] font-black whitespace-nowrap active-scale transition-colors ${
+                          on ? 'bg-white text-gray-900 shadow' : 'text-gray-500'
                         }`}
                       >
-                        <span className="text-sm font-black tabular-nums leading-none mb-0.5">{stateCounts[key]}</span>
-                        <span className="flex items-center gap-1 text-[10px] font-black tracking-tight">
-                          {dot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />}
-                          {label}
-                        </span>
+                        {dot && <span className={`w-[7px] h-[7px] rounded-full shrink-0 ${dot}`} />}
+                        <span className="truncate">{label}</span>
+                        <span className="opacity-60 tabular-nums">{stateCounts[key]}</span>
                       </button>
                     );
                   })}
