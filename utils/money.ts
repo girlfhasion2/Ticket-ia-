@@ -12,7 +12,8 @@ const EPS = 1e-6;
 
 /** Céntimos enteros de un importe, redondeando siempre hacia arriba. */
 export const ceilToCents = (value: number): number =>
-  Math.ceil(Math.round(value * 1e6) / 1e4 - EPS);
+  // "+ 0" convierte el -0 (que sale de redondear hacia arriba un 0 menos el margen) en 0.
+  Math.ceil(Math.round(value * 1e6) / 1e4 - EPS) + 0;
 
 /** 12.341 -> 12.35 ; 12.34 -> 12.34 */
 export const ceilMoney = (value: number): number => ceilToCents(value) / 100;

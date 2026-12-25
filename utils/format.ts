@@ -10,8 +10,11 @@ const amountFormatter = new Intl.NumberFormat(LOCALE, {
 });
 
 /** 117.05 -> "117,05" */
-export const formatAmount = (value: number): string =>
-  amountFormatter.format(Number.isFinite(value) ? value : 0);
+export const formatAmount = (value: number): string => {
+  const safe = Number.isFinite(value) ? value : 0;
+  // Nunca "-0,00": un cero (o algo que se queda en cero al redondear) se muestra sin signo.
+  return amountFormatter.format(Math.abs(safe) < 0.005 ? 0 : safe);
+};
 
 /** 117.05 -> "117,05€" */
 export const formatMoney = (value: number): string => `${formatAmount(value)}€`;
