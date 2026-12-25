@@ -132,6 +132,7 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, o
       <header className="px-4 pt-5 pb-2">
         <p className="text-xs font-bold text-gray-500">{todayLabel}</p>
         <h1 className="text-2xl font-black text-gray-900 tracking-tight">Inicio</h1>
+        <p className="text-sm text-gray-500">Gestiona y reparte tus gastos</p>
       </header>
 
       <div className="p-4 space-y-3 pb-24">

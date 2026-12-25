@@ -4,9 +4,10 @@ import { db } from '../db';
 import { Ticket, Category, TicketSortConfig, TicketStatus } from '../types';
 import CategoryManagerModal from '../components/CategoryManagerModal';
 import SortTicketsModal from '../components/SortTicketsModal';
-import SharedTicketsSection from '../components/SharedTicketsSection';
+import BottomSheet from '../components/BottomSheet';
+import { computeTicketTotals } from '../utils/ticketTotals';
 import SwipeRow from '../components/SwipeRow';
-import { sharingService, buildInviteUrl, OwnedMember } from '../sharingService';
+import { sharingService, buildInviteUrl, OwnedMember, SharedTicket } from '../sharingService';
 import { shareTicket } from '../utils/ticketShare';
 import { formatMoney } from '../utils/format';
 import {
@@ -30,6 +31,9 @@ import {
   Link2,
   User,
   ShoppingBag,
+  Users,
+  SlidersHorizontal,
+  ChevronRight,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -43,6 +47,14 @@ interface TicketListProps {
   onSortChange?: (sort: TicketSortConfig) => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
+}
+
+type OriginFilter = 'all' | 'mine' | 'shared';
+type StatusFilter = 'all' | 'open' | 'closed';
+/** Una fila de la lista: un ticket mio o uno que han compartido conmigo. */
+interface ListEntry {
+  ticket: Ticket;
+  shared?: SharedTicket;
 }
 
 const DEFAULT_SORT: TicketSortConfig = { field: 'date', direction: 'desc' };
@@ -239,7 +251,11 @@ const TicketList: React.FC<TicketListProps> = ({
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [sharedArchivedCount, setSharedArchivedCount] = useState(0);
+  // Tickets que otras personas han compartido conmigo (van en la misma lista que los mios).
+  const [sharedTickets, setSharedTickets] = useState<SharedTicket[]>([]);
+  const [originFilter, setOriginFilter] = useState<OriginFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [showFilterSheet, setShowFilterSheet] = useState(false);
   // Tickets mios que he compartido: quien los tiene y como van sus pagos.
   const [ownedShared, setOwnedShared] = useState<Record<string, OwnedMember[]>>({});
 
@@ -273,6 +289,14 @@ const TicketList: React.FC<TicketListProps> = ({
         setTickets(ticketsRes.value);
       } else {
         throw ticketsRes.reason;
+      }
+
+      if (onOpenShared) {
+        sharingService
+          .listSharedTickets()
+          .then(setSharedTickets)
+          // Si compartir aun no esta activado en el servidor, simplemente no hay tickets compartidos.
+          .catch(() => setSharedTickets([]));
       }
 
       sharingService
@@ -366,16 +390,62 @@ const TicketList: React.FC<TicketListProps> = ({
   };
 
   const archivedOwnCount = tickets.filter((t) => t.archived).length;
-  const archivedCount = archivedOwnCount + sharedArchivedCount;
+  const archivedCount = archivedOwnCount + sharedTickets.filter((x) => x.archived).length;
+
+  // Cerrado = todo pagado. El resto (borrador, repartido) sigue abierto.
+  const matchesStatus = (t: Ticket): boolean =>
+    statusFilter === 'all' || (statusFilter === 'closed') === (t.status === 'pagado');
+
+  const sharedMatchesSearch = (item: SharedTicket): boolean => {
+    if (!hasSearch) return true;
+    const ownerNorm = normalizeText(item.ownerName || '');
+    const merchantNorm = normalizeText(getMerchantDisplayName(item.ticket));
+    const lineNorms = item.ticket.lines.map((l) => normalizeText(l.description || ''));
+    return searchTokens.every(
+      (token) =>
+        ownerNorm.includes(token) ||
+        merchantNorm.includes(token) ||
+        lineNorms.some((desc) => desc.includes(token))
+    );
+  };
 
   const filteredTickets = tickets.filter((t) => {
+    if (originFilter === 'shared') return false;
     if (Boolean(t.archived) !== showArchived) return false;
+    if (!matchesStatus(t)) return false;
     const matchesCategory =
       selectedCategoryIds.length === 0 ||
       (Boolean(t.categoryId) && selectedCategoryIds.includes(t.categoryId!));
     if (!matchesCategory) return false;
     return ticketMatchesSearch(t);
   });
+
+  // Las categorias son de cada persona: un ticket compartido no tiene una categoria mia,
+  // asi que desaparece al filtrar por categoria.
+  const filteredShared = sharedTickets.filter((item) => {
+    if (originFilter === 'mine' || selectedCategoryIds.length > 0) return false;
+    if (Boolean(item.archived) !== showArchived) return false;
+    if (!matchesStatus(item.ticket)) return false;
+    return sharedMatchesSearch(item);
+  });
+
+  const hasActiveFilters = originFilter !== 'all' || statusFilter !== 'all';
+  const clearFilters = () => {
+    setOriginFilter('all');
+    setStatusFilter('all');
+  };
+
+  const handleSharedArchive = async (ticketId: string, archived: boolean) => {
+    setSwipeOpenId(null);
+    try {
+      await sharingService.setSharedArchived(ticketId, archived);
+      setSharedTickets((prev) =>
+        prev.map((x) => (x.ticketId === ticketId ? { ...x, archived } : x))
+      );
+    } catch (e: any) {
+      setError(e?.message || 'No se pudo archivar el ticket.');
+    }
+  };
 
   const allVisibleSelected =
     filteredTickets.length > 0 &&
@@ -554,7 +624,13 @@ const TicketList: React.FC<TicketListProps> = ({
     );
   };
 
-  const sortedFilteredTickets = [...filteredTickets].sort((a, b) => {
+  const entries: ListEntry[] = [
+    ...filteredTickets.map((t) => ({ ticket: t })),
+    ...filteredShared.map((x) => ({ ticket: x.ticket, shared: x })),
+  ];
+  const sortedEntries = entries.sort((entryA, entryB) => {
+    const a = entryA.ticket;
+    const b = entryB.ticket;
     if (sortConfig.field === 'name') {
       const cmp = getMerchantDisplayName(a).localeCompare(
         getMerchantDisplayName(b),
@@ -584,11 +660,11 @@ const TicketList: React.FC<TicketListProps> = ({
       : b.createdAt - a.createdAt;
   });
 
-  const groupedTickets = sortedFilteredTickets.reduce(
-    (acc: { [key: string]: Ticket[] }, ticket) => {
-      const month = format(parseISO(ticket.date), 'MMMM yyyy', { locale: es });
+  const groupedTickets = sortedEntries.reduce(
+    (acc: { [key: string]: ListEntry[] }, entry) => {
+      const month = format(parseISO(entry.ticket.date), 'MMMM yyyy', { locale: es });
       if (!acc[month]) acc[month] = [];
-      acc[month].push(ticket);
+      acc[month].push(entry);
       return acc;
     },
     {}
@@ -669,6 +745,15 @@ const TicketList: React.FC<TicketListProps> = ({
                   </span>
                 )}
               </div>
+              {(ownedShared[ticket.id]?.length ?? 0) > 0 && (
+                <div className="mt-1">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-semibold">
+                    <Users size={11} />
+                    {ownedShared[ticket.id].length}{' '}
+                    {ownedShared[ticket.id].length === 1 ? 'persona' : 'personas'}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -820,6 +905,126 @@ const TicketList: React.FC<TicketListProps> = ({
     );
   };
 
+  const renderSharedCard = (item: SharedTicket, datePattern: string) => {
+    const ticket = item.ticket;
+    const merchantName = getMerchantDisplayName(ticket);
+    const mine = item.myParticipantId
+      ? computeTicketTotals(ticket).totals[item.myParticipantId]
+      : undefined;
+
+    const card = (
+      <div
+        key={item.ticketId}
+        onClick={() => {
+          if (!selectionMode) onOpenShared?.(item.ticketId);
+        }}
+        className={`p-4 rounded-xl shadow-sm border border-gray-100 bg-white transition-colors relative select-none ${
+          selectionMode ? 'opacity-50' : 'cursor-pointer active:bg-gray-50'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-12 h-12 bg-indigo-50 rounded-lg flex items-center justify-center text-indigo-600 shrink-0">
+              <Store size={24} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-gray-900 truncate">
+                {hasSearch ? highlightText(merchantName, searchTokens) : merchantName}
+              </h3>
+              <div className="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar size={12} />
+                  <span>{format(parseISO(ticket.date), datePattern, { locale: es })}</span>
+                </span>
+              </div>
+              <div className="mt-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-semibold max-w-full">
+                  <Users size={11} className="shrink-0" />
+                  <span className="truncate">de {item.ownerName}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 ml-2">
+            <div className="text-right">
+              {mine !== undefined ? (
+                <>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-gray-500 block">
+                    Tu parte
+                  </span>
+                  <span className="text-lg font-bold text-indigo-700 tabular-nums block">
+                    {formatMoney(mine)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-lg font-bold text-gray-900 tabular-nums block">
+                  {formatMoney(ticket.totalAmount)}
+                </span>
+              )}
+              {getStatusBadge(ticket.status)}
+            </div>
+            <ChevronRight size={16} className="text-gray-400" aria-hidden="true" />
+          </div>
+        </div>
+      </div>
+    );
+
+    if (selectionMode) return card;
+    return (
+      <SwipeRow
+        key={item.ticketId}
+        open={swipeOpenId === item.ticketId}
+        onOpenChange={(o) => setSwipeOpenId(o ? item.ticketId : null)}
+        actions={[
+          {
+            key: 'archive',
+            label: item.archived ? 'Recuperar' : 'Archivar',
+            icon: item.archived ? <ArchiveRestore size={18} /> : <Archive size={18} />,
+            className: 'bg-gray-600 text-white',
+            onClick: () => handleSharedArchive(item.ticketId, !item.archived),
+          },
+        ]}
+      >
+        {card}
+      </SwipeRow>
+    );
+  };
+
+  const renderEntry = (entry: ListEntry, datePattern: string) =>
+    entry.shared
+      ? renderSharedCard(entry.shared, datePattern)
+      : renderTicketCard(entry.ticket, datePattern);
+
+  const originOptions: { value: OriginFilter; label: string; hint: string; count: number }[] = [
+    {
+      value: 'all',
+      label: 'Todos',
+      hint: 'Creados por mí y compartidos conmigo',
+      count:
+        tickets.filter((t) => Boolean(t.archived) === showArchived).length +
+        sharedTickets.filter((x) => Boolean(x.archived) === showArchived).length,
+    },
+    {
+      value: 'mine',
+      label: 'Creados por mí',
+      hint: 'Tickets de los que soy la administradora',
+      count: tickets.filter((t) => Boolean(t.archived) === showArchived).length,
+    },
+    {
+      value: 'shared',
+      label: 'Compartidos conmigo',
+      hint: 'Tickets que han creado otras personas',
+      count: sharedTickets.filter((x) => Boolean(x.archived) === showArchived).length,
+    },
+  ];
+  const statusOptions: { value: StatusFilter; label: string }[] = [
+    { value: 'all', label: 'Todos' },
+    { value: 'open', label: 'Abiertos' },
+    { value: 'closed', label: 'Cerrados' },
+  ];
+  const originLabel = originFilter === 'mine' ? 'Creados por mí' : 'Compartidos conmigo';
+  const statusLabel = statusFilter === 'open' ? 'Abiertos' : 'Cerrados';
+
   return (
     <div
       className="p-4 bg-gray-50 min-h-full"
@@ -913,9 +1118,8 @@ const TicketList: React.FC<TicketListProps> = ({
           <>
             <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-bold text-gray-900 truncate">Mis Tickets</h1>
-              <p className="text-sm text-gray-500 truncate">Gestiona y reparte tus gastos</p>
             </div>
-            {tickets.length > 0 && (
+            {(tickets.length > 0 || sharedTickets.length > 0) && (
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -929,6 +1133,21 @@ const TicketList: React.FC<TicketListProps> = ({
                       aria-label="Búsqueda activa"
                       className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-purple-600 ring-2 ring-gray-50"
                     />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFilterSheet(true)}
+                  aria-label={hasActiveFilters ? 'Filtrar tickets, filtro activo' : 'Filtrar tickets'}
+                  className={`relative p-2.5 rounded-xl border active-scale transition-colors flex items-center justify-center shadow-sm ${
+                    hasActiveFilters
+                      ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                      : 'bg-white border-gray-200 text-gray-600 hover:text-indigo-600 hover:border-indigo-200'
+                  }`}
+                >
+                  <SlidersHorizontal size={18} />
+                  {hasActiveFilters && (
+                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-purple-600 ring-2 ring-gray-50" />
                   )}
                 </button>
                 <button
@@ -958,14 +1177,6 @@ const TicketList: React.FC<TicketListProps> = ({
           </>
         )}
       </header>
-
-      {!selectionMode && !hasSearch && onOpenShared && (
-        <SharedTicketsSection
-          onOpen={onOpenShared}
-          showArchived={showArchived}
-          onArchivedCountChange={setSharedArchivedCount}
-        />
-      )}
 
       {/* Fila horizontal de chips de categorías */}
       <div className="mb-5">
@@ -1051,11 +1262,41 @@ const TicketList: React.FC<TicketListProps> = ({
         </div>
       )}
 
-      {!isLoading && hasSearch && filteredTickets.length > 0 && (
+      {hasActiveFilters && !selectionMode && (
+        <div className="mb-3 px-1 flex items-center gap-2 flex-wrap">
+          {originFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setOriginFilter('all')}
+              aria-label={`Quitar filtro ${originLabel}`}
+              className="inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-violet-50 border border-violet-200 text-violet-800 text-xs font-bold active-scale"
+            >
+              {originLabel}
+              <X size={13} />
+            </button>
+          )}
+          {statusFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setStatusFilter('all')}
+              aria-label={`Quitar filtro ${statusLabel}`}
+              className="inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-violet-50 border border-violet-200 text-violet-800 text-xs font-bold active-scale"
+            >
+              {statusLabel}
+              <X size={13} />
+            </button>
+          )}
+          <span className="text-xs font-semibold text-gray-500">
+            {entries.length} {entries.length === 1 ? 'ticket' : 'tickets'}
+          </span>
+        </div>
+      )}
+
+      {!isLoading && hasSearch && entries.length > 0 && (
         <div className="mb-3 px-1 flex items-center justify-between gap-2 text-xs font-semibold text-indigo-600">
           <span className="truncate min-w-0">
-            {filteredTickets.length}{' '}
-            {filteredTickets.length === 1 ? 'ticket' : 'tickets'} para «{trimmedSearch}»
+            {entries.length}{' '}
+            {entries.length === 1 ? 'ticket' : 'tickets'} para «{trimmedSearch}»
           </span>
           <button
             type="button"
@@ -1106,6 +1347,18 @@ const TicketList: React.FC<TicketListProps> = ({
               Ver los tickets activos
             </button>
           </div>
+        ) : hasActiveFilters ? (
+          <div className="text-center py-16 bg-white rounded-2xl shadow-sm border border-dashed border-gray-300 px-4">
+            <SlidersHorizontal size={40} className="mx-auto text-gray-300 mb-3" />
+            <p className="text-gray-500 text-sm">No hay tickets con estos filtros.</p>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-4 text-indigo-600 text-sm font-semibold underline"
+            >
+              Quitar filtros
+            </button>
+          </div>
         ) : selectedCategoryIds.length > 0 && tickets.length > 0 ? (
           <div className="text-center py-16 bg-white rounded-2xl shadow-sm border border-dashed border-gray-300 px-4">
             <Tag size={40} className="mx-auto text-gray-300 mb-3" />
@@ -1134,19 +1387,19 @@ const TicketList: React.FC<TicketListProps> = ({
           </div>
         )
       ) : sortConfig.field === 'date' ? (
-        (Object.entries(groupedTickets) as [string, Ticket[]][]).map(([month, monthTickets]) => (
+        (Object.entries(groupedTickets) as [string, ListEntry[]][]).map(([month, monthEntries]) => (
           <section key={month} className="mb-8">
             <h2 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3 px-2">
               {month}
             </h2>
             <div className="space-y-3">
-              {monthTickets.map((ticket) => renderTicketCard(ticket, "dd 'de' MMM"))}
+              {monthEntries.map((entry) => renderEntry(entry, "dd 'de' MMM"))}
             </div>
           </section>
         ))
       ) : (
         <div className="space-y-3 pb-8">
-          {sortedFilteredTickets.map((ticket) => renderTicketCard(ticket, "dd 'de' MMM yyyy"))}
+          {sortedEntries.map((entry) => renderEntry(entry, "dd 'de' MMM yyyy"))}
         </div>
       )}
 
@@ -1179,6 +1432,96 @@ const TicketList: React.FC<TicketListProps> = ({
             Eliminar ({selectedIds.length})
           </button>
         </div>
+      )}
+
+      {showFilterSheet && (
+        <BottomSheet
+          onClose={() => setShowFilterSheet(false)}
+          ariaLabel="Filtrar tickets"
+          header={
+            <div className="flex items-center justify-between px-5 pt-3 pb-2">
+              <h2 className="text-lg font-black text-gray-900">Filtrar tickets</h2>
+              <button
+                type="button"
+                onClick={clearFilters}
+                disabled={!hasActiveFilters}
+                className="min-h-[44px] px-2 text-sm font-bold text-indigo-700 disabled:text-gray-400 active-scale"
+              >
+                Limpiar
+              </button>
+            </div>
+          }
+          footer={
+            <div className="px-5 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowFilterSheet(false)}
+                className="w-full min-h-[52px] rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black shadow-lg shadow-indigo-200 active-scale transition-colors"
+              >
+                Ver {entries.length} {entries.length === 1 ? 'ticket' : 'tickets'}
+              </button>
+            </div>
+          }
+        >
+          <div className="px-5 pb-4 space-y-5">
+            <div role="radiogroup" aria-label="Origen" className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">Origen</h3>
+              {originOptions.map((opt) => {
+                const selected = originFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setOriginFilter(opt.value)}
+                    className={`w-full min-h-[56px] flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border text-left transition-colors ${
+                      selected ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-gray-200'
+                    }`}
+                  >
+                    <span
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        selected ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-gray-400'
+                      }`}
+                    >
+                      {selected && <span className="w-2 h-2 rounded-full bg-white" />}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-bold text-gray-900">{opt.label}</span>
+                      <span className="block text-xs text-gray-600">{opt.hint}</span>
+                    </span>
+                    <span className="text-sm font-bold text-gray-600 tabular-nums">{opt.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div role="radiogroup" aria-label="Estado" className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">Estado</h3>
+              <div className="flex gap-2">
+                {statusOptions.map((opt) => {
+                  const selected = statusFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setStatusFilter(opt.value)}
+                      className={`flex-1 min-h-[44px] rounded-xl border text-sm font-bold transition-colors ${
+                        selected
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-gray-300 text-gray-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-gray-500">Un ticket está cerrado cuando está todo pagado.</p>
+            </div>
+          </div>
+        </BottomSheet>
       )}
 
       {/* Popup de confirmación de eliminación */}
