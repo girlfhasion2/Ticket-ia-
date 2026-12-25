@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>TicketSplit AI</title>
     <meta name="description" content="Gestión inteligente de gastos y reparto de tickets offline-first con soporte OCR.">
     <meta property="og:title" content="TicketSplit AI">
@@ -21,6 +21,11 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#4f46e5">
     <style>
+        /* Altura real de la pantalla visible: en Safari 100vh incluye la barra del navegador y tapa la barra inferior de la app. */
+        .h-app { height: 100vh; height: 100dvh; }
+        /* Margen de seguridad de iPhone (muesca arriba y barra de inicio abajo). */
+        .pt-safe { padding-top: env(safe-area-inset-top); }
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
         body {
             background-color: #f9fafb;
             -webkit-tap-highlight-color: transparent;

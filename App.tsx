@@ -176,7 +176,7 @@ const App: React.FC = () => {
 
   if (isPasswordRecovery || authPasswordRecovery) {
     return (
-      <div className="flex flex-col h-screen max-w-2xl mx-auto bg-gray-50 shadow-xl overflow-y-auto">
+      <div className="flex flex-col h-app pt-safe max-w-2xl mx-auto bg-gray-50 shadow-xl overflow-y-auto">
         <ResetPassword
           onComplete={() => {
             window.history.replaceState({}, '', '/');
@@ -190,7 +190,7 @@ const App: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen max-w-2xl mx-auto bg-white shadow-xl">
+      <div className="flex flex-col items-center justify-center h-app pt-safe max-w-2xl mx-auto bg-white shadow-xl">
         <RefreshCw size={32} className="animate-spin text-indigo-600 mb-3" />
         <p className="text-xs font-black uppercase tracking-widest text-gray-400">
           Cargando sesión...
@@ -201,7 +201,7 @@ const App: React.FC = () => {
 
   if (!user) {
     return (
-      <div className="flex flex-col h-screen max-w-2xl mx-auto bg-gray-50 shadow-xl overflow-y-auto">
+      <div className="flex flex-col h-app pt-safe max-w-2xl mx-auto bg-gray-50 shadow-xl overflow-y-auto">
         {inviteToken && (
           <div className="m-4 mb-0 bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-2xl px-4 py-3 text-xs font-bold">
             Te han invitado a un ticket. Inicia sesión o crea una cuenta para unirte.
@@ -331,13 +331,13 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-screen max-w-2xl mx-auto bg-white shadow-xl overflow-hidden relative">
-      <main className="flex-1 overflow-y-auto pb-20">
+    <div className="flex flex-col h-app pt-safe max-w-2xl mx-auto bg-white shadow-xl overflow-hidden relative">
+      <main className="flex-1 overflow-y-auto" style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}>
         {renderView()}
       </main>
 
       {view !== 'detail' && view !== 'shared' && !(view === 'list' && isListSelectionMode) && (
-        <nav className="fixed bottom-0 w-full max-w-2xl bg-white border-t border-gray-200 px-2 py-3 flex justify-around items-center z-50">
+        <nav className="fixed bottom-0 w-full max-w-2xl bg-white border-t border-gray-200 px-2 pt-3 flex justify-around items-center z-50" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
           <button
             onClick={() => setView('home')}
             className={`flex flex-col items-center gap-1 min-w-[60px] transition-colors ${view === 'home' ? 'text-indigo-600' : 'text-gray-400'}`}

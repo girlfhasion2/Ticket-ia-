@@ -71,7 +71,7 @@ const JoinInvite: React.FC<JoinInviteProps> = ({ token, onJoined, onOpenOwn, onC
   };
 
   return (
-    <div className="flex flex-col h-screen max-w-2xl mx-auto bg-gray-50 shadow-xl overflow-y-auto">
+    <div className="flex flex-col h-app pt-safe max-w-2xl mx-auto bg-gray-50 shadow-xl overflow-y-auto">
       <div className="p-5 pt-10 space-y-5">
         <div className="text-center">
           <div className="w-14 h-14 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center mx-auto mb-3">

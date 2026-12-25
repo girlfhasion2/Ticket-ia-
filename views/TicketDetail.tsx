@@ -1907,7 +1907,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                        )}
 
                        {splitMode === 'by-person' && isPersonPickerOpen && (
-                         <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-white border border-gray-200 rounded-2xl shadow-xl p-2.5 max-h-[45vh] overflow-y-auto">
+                         <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-white border border-gray-200 rounded-2xl shadow-xl p-2.5 max-h-[45dvh] overflow-y-auto">
                            <div className="grid grid-cols-2 gap-2">
                              {ticket.participants.map(p => {
                                const isSelected = p.id === activePerson.id;

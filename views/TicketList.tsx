@@ -1515,7 +1515,7 @@ const TicketList: React.FC<TicketListProps> = ({
 
       {/* Barra inferior de acciones en modo selección */}
       {selectionMode && (
-        <div className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white border-t border-gray-200 px-5 py-4 flex items-center justify-between gap-4 z-[60] shadow-[0_-8px_24px_rgba(0,0,0,0.06)]">
+        <div className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white border-t border-gray-200 px-5 pt-4 flex items-center justify-between gap-4 z-[60] shadow-[0_-8px_24px_rgba(0,0,0,0.06)]" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           <div className="text-sm font-bold text-gray-700 min-w-0 truncate">
             {selectedIds.length === 0
               ? '0 tickets seleccionados'

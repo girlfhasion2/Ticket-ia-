@@ -156,7 +156,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="bg-white w-full max-w-2xl rounded-t-3xl shadow-2xl border-t border-gray-100 max-h-[82vh] flex flex-col"
+          className="bg-white w-full max-w-2xl rounded-t-3xl shadow-2xl border-t border-gray-100 max-h-[82dvh] flex flex-col"
         >
           <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mt-3 shrink-0" />
 
