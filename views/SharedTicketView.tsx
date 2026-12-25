@@ -177,11 +177,12 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
           >
             Mi categoría
           </label>
+          <div className="relative">
           <select
             id="shared-ticket-category"
             value={shared.categoryId && categories.some((c) => c.id === shared.categoryId) ? shared.categoryId : ''}
             onChange={(e) => changeCategory(e.target.value || null)}
-            className="w-full bg-transparent border-b border-gray-200 py-1.5 font-bold text-sm text-gray-700 focus:outline-none focus:border-indigo-500 transition-colors"
+            className="block w-full appearance-none rounded-none bg-transparent border-0 border-b border-gray-200 py-1.5 pl-0 pr-7 font-bold text-sm text-gray-700 focus:outline-none focus:border-indigo-500 transition-colors"
           >
             <option value="">Sin categoría</option>
             {categories.map((cat) => (
@@ -190,6 +191,12 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
               </option>
             ))}
           </select>
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+          />
+          </div>
           <p className="text-[11px] text-gray-500 mt-1.5">Solo la ves tú. No cambia la de quien creó el ticket.</p>
         </div>
 

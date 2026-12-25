@@ -1437,29 +1437,36 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                 >
                   Categoría
                 </label>
-                <select
-                  id="ticket-category-select"
-                  value={ticket.categoryId || ''}
-                  onChange={(e) =>
-                    saveTicketAndSyncTotal({
-                      ...ticket,
-                      categoryId: e.target.value || undefined,
-                    })
-                  }
-                  className="w-full bg-transparent border-b border-gray-200 py-1.5 font-bold text-sm text-gray-700 focus:outline-none focus:border-indigo-500 transition-colors"
-                >
-                  <option value="">Sin categoría</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    id="ticket-category-select"
+                    value={ticket.categoryId || ''}
+                    onChange={(e) =>
+                      saveTicketAndSyncTotal({
+                        ...ticket,
+                        categoryId: e.target.value || undefined,
+                      })
+                    }
+                    className="block w-full appearance-none rounded-none bg-transparent border-0 border-b border-gray-200 py-1.5 pl-0 pr-7 font-bold text-sm text-gray-700 focus:outline-none focus:border-indigo-500 transition-colors"
+                  >
+                    <option value="">Sin categoría</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-6">
                 <div className="space-y-1">
                   <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Fecha</label>
-                  <input type="date" value={ticket.date} onChange={(e) => saveTicketAndSyncTotal({...ticket, date: e.target.value})} className="w-full bg-transparent border-b border-gray-200 py-1 font-bold text-gray-700 focus:outline-none focus:border-indigo-500" />
+                  <input type="date" value={ticket.date} onChange={(e) => saveTicketAndSyncTotal({...ticket, date: e.target.value})} className="block w-full min-w-0 appearance-none rounded-none bg-transparent border-0 border-b border-gray-200 py-1 pl-0 text-left font-bold text-gray-700 focus:outline-none focus:border-indigo-500 [&::-webkit-date-and-time-value]:text-left [&::-webkit-date-and-time-value]:m-0" />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Total Ticket (€)</label>
