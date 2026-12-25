@@ -26,6 +26,10 @@ function formatDbError(
     );
   }
 
+  if (msg.includes('REV_STALE')) {
+    return new Error('REV_STALE: un invitado ha cambiado el reparto desde otro dispositivo.');
+  }
+
   if (code === '42P01' || code === 'PGRST205') {
     return new Error(
       `La tabla "${table}" no existe en Supabase (${action}). Crea la tabla con el esquema SQL proporcionado.`
@@ -103,6 +107,25 @@ class SupabaseTicketsStore {
       if (error || !data) return null;
       const list = (data as { participants?: unknown }).participants;
       return Array.isArray(list) ? (list as Person[]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Productos y contador de cambios de invitados tal y como estan en el servidor. */
+  async getSharedState(id: string): Promise<{ lines: Ticket['lines']; rev: number } | null> {
+    try {
+      const { client, userId } = await getReadyClientAndUserId();
+      const { data, error } = await client
+        .from('tickets')
+        .select('lines:data->lines, rev:data->rev')
+        .eq('id', id)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error || !data) return null;
+      const row = data as { lines?: unknown; rev?: unknown };
+      if (!Array.isArray(row.lines)) return null;
+      return { lines: row.lines as Ticket['lines'], rev: Number(row.rev) || 0 };
     } catch {
       return null;
     }

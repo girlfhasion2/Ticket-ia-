@@ -50,6 +50,8 @@ export interface Ticket {
   lines: TicketLine[];
   discardedLines: TicketLine[]; // Nuevo: para elementos quitados del cálculo
   createdAt: number;
+  /** Contador de cambios hechos por invitados (lo sube el servidor). */
+  rev?: number;
 }
 
 export type SortField = 'date' | 'name' | 'amount';

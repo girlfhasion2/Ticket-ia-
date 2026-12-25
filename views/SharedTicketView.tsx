@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import PullToRefresh from '../components/PullToRefresh';
 import { db } from '../db';
-import { Category } from '../types';
+import { Assignment, Category } from '../types';
+import MyShareEditor from '../components/MyShareEditor';
 import { ChevronLeft, ChevronDown, Lock, RefreshCw, AlertCircle, LogOut } from 'lucide-react';
 import { sharingService, SharedTicket } from '../sharingService';
 import { friendsService } from '../friendsService';
@@ -49,6 +50,14 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
       setShared((cur) => (cur ? { ...cur, categoryId: previous } : cur));
       setError(e?.message || 'No se pudo cambiar la categoría.');
     }
+  };
+
+  const editMine = async (lineId: string, upsert: Assignment[], remove: string[]) => {
+    const updated = await sharingService.editMyShares(ticketId, lineId, upsert, remove);
+    setShared((cur) =>
+      cur ? { ...cur, ticket: { ...updated, imageBase64: cur.ticket.imageBase64 } } : cur
+    );
+    setError(null);
   };
 
   const load = useCallback(async () => {
@@ -167,7 +176,7 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
       <div className="p-4 space-y-4 pb-24">
         <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-2xl px-3 py-2.5 text-[11px] font-bold">
           <Lock size={14} className="shrink-0" />
-          Solo lectura. Quien creó el ticket es el único que edita el reparto.
+          Puedes cambiar tu parte. El resto del reparto solo lo edita quien creó el ticket.
         </div>
 
         <div className="bg-white border border-gray-100 rounded-2xl px-4 py-3">
@@ -231,6 +240,24 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
             Todavía no estás vinculado a ningún nombre de este ticket. Pídele a {shared.ownerName} que
             te vincule para ver tu parte.
           </div>
+        )}
+
+        {myParticipantId && (
+          <MyShareEditor
+            ticket={ticket}
+            myPid={myParticipantId}
+            labelOf={labelOf}
+            protectedIds={new Set(ticket.participants.filter((p) => p.userId).map((p) => p.id))}
+            canEdit={ticket.status !== 'pagado' && shared.myPaymentStatus === 'pending'}
+            lockReason={
+              ticket.status === 'pagado'
+                ? 'Este ticket ya está saldado: no se puede cambiar el reparto.'
+                : shared.myPaymentStatus !== 'pending'
+                ? 'Ya has marcado tu pago como enviado. Pulsa «Deshacer» en tu pago para volver a editar tu parte.'
+                : undefined
+            }
+            onEdit={editMine}
+          />
         )}
 
         {myParticipantId && myTotal !== undefined && myTotal > 0.005 && (

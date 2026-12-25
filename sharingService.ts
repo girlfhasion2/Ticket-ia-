@@ -1,5 +1,5 @@
 import { supabaseReady } from './src/lib/supabase';
-import { Ticket } from './types';
+import { Assignment, Ticket } from './types';
 
 export interface TicketMember {
   userId: string;
@@ -168,6 +168,21 @@ export const sharingService = {
       displayName: r.display_name,
       alias: r.alias,
     }));
+  },
+
+  /** Invitado: cambia SU parte de un producto (unidades enteras y repartos compartidos). */
+  async editMyShares(
+    ticketId: string,
+    lineId: string,
+    upsert: Assignment[],
+    remove: string[]
+  ): Promise<Ticket> {
+    return rpc<Ticket>('edit_my_shares', {
+      p_ticket: ticketId,
+      p_line: lineId,
+      p_upsert: upsert,
+      p_remove: remove,
+    });
   },
 
   async linkMember(ticketId: string, userId: string, participantId: string | null): Promise<void> {
