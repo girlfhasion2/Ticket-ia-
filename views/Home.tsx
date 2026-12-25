@@ -6,8 +6,6 @@ import { Ticket, TicketStatus } from '../types';
 import { notificationsService, AppNotification } from '../notificationsService';
 import { friendsService, Friend, friendLabel } from '../friendsService';
 import { notificationText } from '../utils/notificationText';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { formatMoney } from '../utils/format';
 import { useBalances } from '../hooks/useBalances';
 
@@ -121,8 +119,6 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, o
 
   const { summary, loading, error, reload } = useBalances();
 
-  const today = format(new Date(), "EEEE d 'de' MMMM", { locale: es });
-  const todayLabel = today.charAt(0).toUpperCase() + today.slice(1);
 
   const owedOpen = summary.owedTotal > EPS;
   const oweOpen = summary.oweTotal > EPS;
@@ -131,9 +127,8 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, o
   return (
     <PullToRefresh onRefresh={() => reload(true)}>
     <div className="bg-gray-50 min-h-full">
-      <header className="px-4 pt-5 pb-2">
-        <p className="text-xs font-bold text-gray-500">{todayLabel}</p>
-        <h1 className="text-2xl font-black text-gray-900 tracking-tight">Inicio</h1>
+      <header className="px-4 pt-4 pb-2">
+        <h1 className="text-2xl font-bold text-gray-900">Inicio</h1>
         <p className="text-sm text-gray-500">Gestiona y reparte tus gastos</p>
       </header>
 
