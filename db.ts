@@ -341,6 +341,12 @@ class SupabaseCategoriesStore {
       .select('*')
       .single<Category>();
 
+    if (error && /'icon' column|icon.*schema cache/i.test(error.message || '')) {
+      throw new Error(
+        'Falta activar los iconos en el servidor: ejecuta la migración 20261225_012_category_icon.sql en Supabase.'
+      );
+    }
+
     if (error || !data) {
       throw formatDbError(
         'crear la categoría',
@@ -367,6 +373,12 @@ class SupabaseCategoriesStore {
       .eq('user_id', userId)
       .select('*')
       .single<Category>();
+
+    if (error && /'icon' column|icon.*schema cache/i.test(error.message || '')) {
+      throw new Error(
+        'Falta activar los iconos en el servidor: ejecuta la migración 20261225_012_category_icon.sql en Supabase.'
+      );
+    }
 
     if (error || !data) {
       throw formatDbError(
