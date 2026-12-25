@@ -2246,13 +2246,17 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                        <span className="block text-[13px] font-bold text-violet-950 truncate">
                                          {summarizeNames(otherNames)}
                                        </span>
-                                       <span className="block text-xs text-violet-800 tabular-nums">
-                                         {asgn.units === 1 ? '1 ud compartida' : `${Number(asgn.units.toFixed(2))} uds compartidas`}
-                                       </span>
-                                       <span className="block text-xs text-violet-800 tabular-nums">
-                                         {withUnitsSuffix(fractionTerm(asgn.units, asgn.personIds.length))}/pers. ·{' '}
-                                         {formatMoney(perPerson)}/pers.
-                                       </span>
+                                       <p className="text-[11px] leading-snug text-violet-800 tabular-nums">
+                                         <span className="whitespace-nowrap">
+                                           {asgn.units === 1 ? '1 ud' : `${Number(asgn.units.toFixed(2))} uds`}
+                                         </span>
+                                         {' · '}
+                                         <span className="whitespace-nowrap">
+                                           {withUnitsSuffix(fractionTerm(asgn.units, asgn.personIds.length))}/pers.
+                                         </span>
+                                         {' · '}
+                                         <span className="whitespace-nowrap">{formatMoney(perPerson)}/pers.</span>
+                                       </p>
                                      </div>
                                      <button
                                        type="button"
