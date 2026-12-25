@@ -2713,7 +2713,14 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
         } else if (state) {
           if (memberStatus) {
             if (state === 'sin') {
-              actions = <p className="text-center text-xs font-bold text-gray-500">Aún no ha marcado el pago desde su app.</p>;
+              actions = (
+                <div className="space-y-2">
+                  <button type="button" disabled={busy} onClick={() => changeFriendPayment(person, 'confirm')} className={`${btn} bg-green-600 hover:bg-green-700 text-white`}>
+                    <Check size={18} /> Marcar como pagado
+                  </button>
+                  <p className="text-center text-xs font-bold text-gray-500">Aún no lo ha marcado desde su app. Si ya te ha pagado, márcalo tú y se le avisará.</p>
+                </div>
+              );
             } else if (state === 'conf') {
               actions = (
                 <div className="space-y-2">
