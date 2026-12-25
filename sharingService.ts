@@ -196,8 +196,17 @@ export const sharingService = {
     };
   },
 
-  async joinViaInvite(token: string, participantId: string | null): Promise<string> {
-    return rpc<string>('join_ticket_via_invite', { p_token: token, p_participant: participantId });
+  /** Une al invitado: con un nombre de la lista (participantId) o escribiendo uno nuevo (newName). */
+  async joinViaInvite(
+    token: string,
+    participantId: string | null,
+    newName: string | null = null
+  ): Promise<string> {
+    // p_new_name solo se envía si hay nombre nuevo: así elegir de la lista sigue
+    // funcionando aunque la migración 008 aún no se haya ejecutado.
+    const params: Record<string, unknown> = { p_token: token, p_participant: participantId };
+    if (newName) params.p_new_name = newName;
+    return rpc<string>('join_ticket_via_invite', params);
   },
 
   async listSharedTickets(): Promise<SharedTicket[]> {
