@@ -2247,7 +2247,10 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                          {summarizeNames(otherNames)}
                                        </span>
                                        <span className="block text-xs text-violet-800 tabular-nums">
-                                         {withUnitsSuffix(fractionTerm(asgn.units, asgn.personIds.length))} ·{' '}
+                                         {asgn.units === 1 ? '1 ud compartida' : `${Number(asgn.units.toFixed(2))} uds compartidas`}
+                                       </span>
+                                       <span className="block text-xs text-violet-800 tabular-nums">
+                                         {withUnitsSuffix(fractionTerm(asgn.units, asgn.personIds.length))}/pers. ·{' '}
                                          {formatMoney(perPerson)}/pers.
                                        </span>
                                      </div>
