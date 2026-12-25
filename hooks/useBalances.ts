@@ -26,8 +26,8 @@ export function useBalances() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
+  const reload = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [ow, sh] = await Promise.all([
         sharingService.listOwnedSharedTickets(),

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import PullToRefresh from '../components/PullToRefresh';
 import { db } from '../db';
 import { Ticket, Person, TicketLine, Assignment, Category } from '../types';
 import { parseTicketImage } from '../geminiService';
@@ -266,8 +267,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   const labelOf = useParticipantLabels(ticket?.id, ticket?.participants ?? []);
 
   // Si alguien se une al ticket (por enlace) mientras esta abierto, aparece solo en esta pantalla.
-  useAutoRefresh(
-    async () => {
+  const refreshJoinedPeople = async () => {
       if (!ticket || !isPersistedRef.current) return;
       const serverPeople = await db.tickets.getParticipants(ticket.id);
       if (!serverPeople) return;
@@ -277,10 +277,8 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
         const joined = serverPeople.filter((p) => !have.has(p.id) && !knownParticipantIdsRef.current.has(p.id));
         return joined.length > 0 ? { ...cur, participants: [...cur.participants, ...joined] } : cur;
       });
-    },
-    8000,
-    !!ticket?.id
-  );
+  };
+  useAutoRefresh(refreshJoinedPeople, 8000, !!ticket?.id);
 
   // Estado de pago de los amigos de la app vinculados a este ticket (solo lectura, vuelve a cargarse al abrir el Resumen).
   const linkedFriendsKey = ticket ? ticket.participants.filter((p) => p.userId).map((p) => p.id).join('|') : '';
@@ -1248,6 +1246,13 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
       </nav>
 
       <div className="flex-1 p-4 overflow-y-auto">
+        <PullToRefresh
+          disabled={activeTab !== 'people' && activeTab !== 'summary'}
+          onRefresh={async () => {
+            await refreshJoinedPeople();
+            setStatusReload((n) => n + 1);
+          }}
+        >
         {activeTab === 'ticket' && (
           <div className="space-y-6 pb-10">
             <div className="space-y-3">
@@ -2678,6 +2683,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
             </div>
           </div>
         )}
+        </PullToRefresh>
       </div>
 
       {changingPersonId && (() => {

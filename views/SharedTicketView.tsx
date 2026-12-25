@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import PullToRefresh from '../components/PullToRefresh';
 import { ChevronLeft, ChevronDown, Lock, RefreshCw, AlertCircle, LogOut } from 'lucide-react';
 import { sharingService, SharedTicket } from '../sharingService';
 import { friendsService } from '../friendsService';
@@ -126,6 +127,12 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   const myTotal = myParticipantId ? totals[myParticipantId] : undefined;
 
   return (
+    <PullToRefresh
+      onRefresh={async () => {
+        const s = await sharingService.getSharedTicket(ticketId);
+        if (s) setShared(s);
+      }}
+    >
     <div className="bg-gray-50 min-h-full">
       {header}
       <div className="p-4 space-y-4 pb-24">
@@ -322,6 +329,7 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
         </button>
       </div>
     </div>
+    </PullToRefresh>
   );
 };
 

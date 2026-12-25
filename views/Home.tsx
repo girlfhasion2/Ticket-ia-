@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import PullToRefresh from '../components/PullToRefresh';
 import { RefreshCw, AlertCircle, ArrowDown, ArrowUp, Check, ChevronRight, Bell } from 'lucide-react';
 import { db } from '../db';
 import { Ticket, TicketStatus } from '../types';
@@ -128,6 +129,7 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, o
   const allClear = !loading && !error && !owedOpen && !oweOpen;
 
   return (
+    <PullToRefresh onRefresh={() => reload(true)}>
     <div className="bg-gray-50 min-h-full">
       <header className="px-4 pt-5 pb-2">
         <p className="text-xs font-bold text-gray-500">{todayLabel}</p>
@@ -147,7 +149,7 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, o
             <AlertCircle size={16} className="shrink-0 mt-0.5" />
             <div>
               {error}
-              <button onClick={reload} className="block mt-2 underline">
+              <button onClick={() => reload()} className="block mt-2 underline">
                 Reintentar
               </button>
             </div>
@@ -272,6 +274,7 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, o
         )}
       </div>
     </div>
+    </PullToRefresh>
   );
 };
 

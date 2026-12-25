@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import PullToRefresh from '../components/PullToRefresh';
 import {
   Users,
   UserPlus,
@@ -649,6 +650,7 @@ const Friends: React.FC<FriendsProps> = ({
     const alreadyReminded = hasPendingOwed && !canRemind;
 
     return (
+      <PullToRefresh onRefresh={reload}>
       <div className="bg-gray-50 min-h-full">
         <div className="bg-white border-b border-gray-100 px-4 py-3.5">
           <div className="flex items-center gap-3 min-h-[44px]">
@@ -894,6 +896,7 @@ const Friends: React.FC<FriendsProps> = ({
         </div>
         {toastEl}
       </div>
+      </PullToRefresh>
     );
   }
 
@@ -910,6 +913,7 @@ const Friends: React.FC<FriendsProps> = ({
     }`;
 
   return (
+    <PullToRefresh onRefresh={reload} disabled={screen !== 'list'}>
     <div className="bg-gray-50 min-h-full">
       <div className="bg-white border-b border-gray-100 px-4 pt-3">
         <div className="flex items-center justify-between h-11">
@@ -1218,6 +1222,7 @@ const Friends: React.FC<FriendsProps> = ({
       </div>
       {toastEl}
     </div>
+    </PullToRefresh>
   );
 };
 

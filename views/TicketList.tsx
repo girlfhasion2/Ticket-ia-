@@ -5,6 +5,7 @@ import { Ticket, Category, TicketSortConfig, TicketStatus } from '../types';
 import CategoryManagerModal from '../components/CategoryManagerModal';
 import SortTicketsModal from '../components/SortTicketsModal';
 import BottomSheet from '../components/BottomSheet';
+import PullToRefresh from '../components/PullToRefresh';
 import { computeTicketTotals } from '../utils/ticketTotals';
 import SwipeRow from '../components/SwipeRow';
 import { sharingService, buildInviteUrl, OwnedMember, SharedTicket } from '../sharingService';
@@ -276,8 +277,8 @@ const TicketList: React.FC<TicketListProps> = ({
     };
   }, []);
 
-  const loadTickets = async () => {
-    setIsLoading(true);
+  const loadTickets = async (silent = false) => {
+    if (!silent) setIsLoading(true);
     setError(null);
     try {
       const [ticketsRes, categoriesRes] = await Promise.allSettled([
@@ -1026,6 +1027,7 @@ const TicketList: React.FC<TicketListProps> = ({
   const statusLabel = statusFilter === 'open' ? 'Abiertos' : 'Cerrados';
 
   return (
+    <PullToRefresh onRefresh={() => loadTickets(true)} disabled={selectionMode}>
     <div
       className="p-4 bg-gray-50 min-h-full"
       onClick={() => {
@@ -1639,6 +1641,7 @@ const TicketList: React.FC<TicketListProps> = ({
         </div>
       )}
     </div>
+    </PullToRefresh>
   );
 };
 
