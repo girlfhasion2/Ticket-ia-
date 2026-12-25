@@ -1119,7 +1119,7 @@ const TicketList: React.FC<TicketListProps> = ({
         ) : (
           <>
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-bold text-gray-900 truncate">Mis Tickets</h1>
+              <h1 className="text-2xl font-black tracking-tight text-gray-900 truncate">Mis Tickets</h1>
             </div>
             {(tickets.length > 0 || sharedTickets.length > 0) && (
               <div className="flex items-center gap-2 shrink-0">

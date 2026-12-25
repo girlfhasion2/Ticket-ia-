@@ -167,9 +167,8 @@ const Settings: React.FC = () => {
 
   return (
     <div className="p-4 bg-gray-50 min-h-full">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Ajustes</h1>
-        <p className="text-sm text-gray-500">Controla tus datos y exportaciones</p>
+      <header className="mb-4 min-h-[52px] flex items-center">
+        <h1 className="text-2xl font-black tracking-tight text-gray-900">Ajustes</h1>
       </header>
 
       <div className="space-y-4 pb-20">

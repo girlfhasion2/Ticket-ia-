@@ -917,7 +917,7 @@ const Friends: React.FC<FriendsProps> = ({
     <div className="bg-gray-50 min-h-full">
       <div className="bg-white border-b border-gray-100 px-4 pt-4">
         <div className="flex items-center justify-between min-h-[52px]">
-          <h1 className="text-2xl font-bold text-gray-900">Amigos</h1>
+          <h1 className="text-2xl font-black tracking-tight text-gray-900">Amigos</h1>
           <button
             onClick={() => { setScreen('add'); setAddMode('email'); setSentNotice(''); }}
             className="flex items-center gap-1.5 bg-indigo-600 text-white text-[11px] font-black uppercase tracking-widest rounded-xl px-3.5 py-2.5"
