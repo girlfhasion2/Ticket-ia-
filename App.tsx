@@ -15,6 +15,7 @@ import Auth from './views/Auth';
 import ResetPassword from './views/ResetPassword';
 import { useAuth } from './src/contexts/AuthContext';
 import { supabase, supabaseReady, wasRecoveryDetected } from './src/lib/supabase';
+import { useModalScrollGuard } from './hooks/useModalScrollGuard';
 import { Home, Receipt, Settings as SettingsIcon, PlusCircle, RefreshCw, Users } from 'lucide-react';
 
 function hasRecoveryHash(): boolean {
@@ -23,6 +24,8 @@ function hasRecoveryHash(): boolean {
 }
 
 const App: React.FC = () => {
+  // Que el scroll dentro de una ventana emergente no mueva la pantalla de detras.
+  useModalScrollGuard();
   const {
     user,
     loading,
