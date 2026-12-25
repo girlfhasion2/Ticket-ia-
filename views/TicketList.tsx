@@ -257,6 +257,8 @@ const TicketList: React.FC<TicketListProps> = ({
   const [originFilter, setOriginFilter] = useState<OriginFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [showFilterSheet, setShowFilterSheet] = useState(false);
+  // Ticket compartido al que estoy eligiendo MI categoria.
+  const [categorySheetFor, setCategorySheetFor] = useState<SharedTicket | null>(null);
   // Tickets mios que he compartido: quien los tiene y como van sus pagos.
   const [ownedShared, setOwnedShared] = useState<Record<string, OwnedMember[]>>({});
 
@@ -421,10 +423,16 @@ const TicketList: React.FC<TicketListProps> = ({
     return ticketMatchesSearch(t);
   });
 
-  // Las categorias son de cada persona: un ticket compartido no tiene una categoria mia,
-  // asi que desaparece al filtrar por categoria.
+  // Las categorias son de cada persona: en un ticket compartido cuenta la categoria
+  // que YO le he puesto (si no le he puesto ninguna, no sale al filtrar por categoria).
   const filteredShared = sharedTickets.filter((item) => {
-    if (originFilter === 'mine' || selectedCategoryIds.length > 0) return false;
+    if (originFilter === 'mine') return false;
+    if (
+      selectedCategoryIds.length > 0 &&
+      !(item.categoryId && selectedCategoryIds.includes(item.categoryId))
+    ) {
+      return false;
+    }
     if (Boolean(item.archived) !== showArchived) return false;
     if (!matchesStatus(item.ticket)) return false;
     return sharedMatchesSearch(item);
@@ -434,6 +442,22 @@ const TicketList: React.FC<TicketListProps> = ({
   const clearFilters = () => {
     setOriginFilter('all');
     setStatusFilter('all');
+  };
+
+  const handleSharedCategory = async (ticketId: string, categoryId: string | null) => {
+    const previous = sharedTickets.find((x) => x.ticketId === ticketId)?.categoryId ?? null;
+    setCategorySheetFor(null);
+    setSharedTickets((prev) =>
+      prev.map((x) => (x.ticketId === ticketId ? { ...x, categoryId } : x))
+    );
+    try {
+      await sharingService.setSharedCategory(ticketId, categoryId);
+    } catch (e: any) {
+      setSharedTickets((prev) =>
+        prev.map((x) => (x.ticketId === ticketId ? { ...x, categoryId: previous } : x))
+      );
+      setError(e?.message || 'No se pudo cambiar la categoría.');
+    }
   };
 
   const handleSharedArchive = async (ticketId: string, archived: boolean) => {
@@ -937,6 +961,11 @@ const TicketList: React.FC<TicketListProps> = ({
                   <Calendar size={12} />
                   <span>{format(parseISO(ticket.date), datePattern, { locale: es })}</span>
                 </span>
+                {item.categoryId && categoryMap.has(item.categoryId) && (
+                  <span className="text-indigo-600 font-semibold">
+                    · {categoryMap.get(item.categoryId)}
+                  </span>
+                )}
               </div>
               <div className="mt-1">
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-semibold max-w-full">
@@ -982,7 +1011,61 @@ const TicketList: React.FC<TicketListProps> = ({
                 getStatusBadge(ticket.status)
               )}
             </div>
-            <ChevronRight size={16} className="text-gray-400" aria-hidden="true" />
+            {!selectionMode && (
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label={`Opciones de ${merchantName}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (openMenuId === item.ticketId) {
+                      setOpenMenuId(null);
+                      return;
+                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const right = Math.max(8, window.innerWidth - rect.right);
+                    const opensUp = window.innerHeight - rect.bottom < 200 && rect.top > 200;
+                    setMenuPos(
+                      opensUp
+                        ? { bottom: window.innerHeight - rect.top + 4, right }
+                        : { top: rect.bottom + 4, right }
+                    );
+                    setOpenMenuId(item.ticketId);
+                  }}
+                  className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg active-scale transition-colors"
+                >
+                  <MoreVertical size={18} />
+                </button>
+                {openMenuId === item.ticketId && menuPos && createPortal(
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ position: 'fixed', top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right }}
+                    className="z-[150] bg-white border border-gray-200 rounded-2xl shadow-xl min-w-[190px] max-w-[calc(100vw-16px)] py-2 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => { setOpenMenuId(null); setCategorySheetFor(item); }}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-indigo-600 hover:bg-indigo-50 transition-colors"
+                    >
+                      <Tag size={16} />
+                      Mi categoría
+                    </button>
+                    <div className="border-t border-gray-100 my-1" />
+                    <button
+                      type="button"
+                      onClick={() => { setOpenMenuId(null); handleSharedArchive(item.ticketId, !item.archived); }}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors"
+                    >
+                      {item.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+                      {item.archived ? 'Recuperar' : 'Archivar'}
+                    </button>
+                  </div>,
+                  document.body
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1540,6 +1623,48 @@ const TicketList: React.FC<TicketListProps> = ({
               </div>
               <p className="text-xs text-gray-500">Un ticket está cerrado cuando está todo pagado.</p>
             </div>
+          </div>
+        </BottomSheet>
+      )}
+
+      {categorySheetFor && (
+        <BottomSheet
+          onClose={() => setCategorySheetFor(null)}
+          ariaLabel="Mi categoría"
+          header={
+            <div className="px-5 pt-3 pb-2">
+              <h2 className="text-lg font-black text-gray-900">Mi categoría</h2>
+              <p className="text-xs text-gray-600 truncate">
+                {getMerchantDisplayName(categorySheetFor.ticket)} · solo tú ves esta categoría
+              </p>
+            </div>
+          }
+        >
+          <div role="radiogroup" aria-label="Categoría" className="px-5 pb-4 space-y-2">
+            {[{ id: '', name: 'Sin categoría' }, ...categories].map((cat) => {
+              const selected = (categorySheetFor.categoryId || '') === cat.id;
+              return (
+                <button
+                  key={cat.id || 'none'}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => handleSharedCategory(categorySheetFor.ticketId, cat.id || null)}
+                  className={`w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border text-left transition-colors ${
+                    selected ? 'bg-indigo-50 border-indigo-200' : 'bg-white border-gray-200'
+                  }`}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                      selected ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-gray-400'
+                    }`}
+                  >
+                    {selected && <span className="w-2 h-2 rounded-full bg-white" />}
+                  </span>
+                  <span className="text-sm font-bold text-gray-900">{cat.name}</span>
+                </button>
+              );
+            })}
           </div>
         </BottomSheet>
       )}

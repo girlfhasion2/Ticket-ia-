@@ -26,6 +26,8 @@ export interface SharedTicket {
   lastReminderAt: string | null;
   /** Mi copia archivada (solo afecta a mi lista). */
   archived: boolean;
+  /** Mi propia categoria para este ticket (las categorias son de cada persona). */
+  categoryId: string | null;
   ticket: Ticket;
 }
 
@@ -115,6 +117,7 @@ type SharedRow = {
   my_payment_status: PaymentStatus;
   last_reminder_at: string | null;
   archived?: boolean | null;
+  category_id?: string | null;
   data: Ticket;
 };
 
@@ -126,6 +129,7 @@ const toShared = (r: SharedRow): SharedTicket => ({
   myPaymentStatus: r.my_payment_status || 'pending',
   lastReminderAt: r.last_reminder_at,
   archived: !!r.archived,
+  categoryId: r.category_id || null,
   ticket: r.data,
 });
 
@@ -215,6 +219,10 @@ export const sharingService = {
 
   async setSharedArchived(ticketId: string, archived: boolean): Promise<void> {
     await rpc<void>('set_shared_ticket_archived', { p_ticket: ticketId, p_archived: archived });
+  },
+
+  async setSharedCategory(ticketId: string, categoryId: string | null): Promise<void> {
+    await rpc<void>('set_shared_ticket_category', { p_ticket: ticketId, p_category: categoryId });
   },
 
   async listSharedTickets(): Promise<SharedTicket[]> {

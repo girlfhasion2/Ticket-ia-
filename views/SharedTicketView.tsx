@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import PullToRefresh from '../components/PullToRefresh';
+import { db } from '../db';
+import { Category } from '../types';
 import { ChevronLeft, ChevronDown, Lock, RefreshCw, AlertCircle, LogOut } from 'lucide-react';
 import { sharingService, SharedTicket } from '../sharingService';
 import { friendsService } from '../friendsService';
@@ -21,6 +23,33 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   const [leaving, setLeaving] = useState(false);
   const [paying, setPaying] = useState(false);
   const labelOf = useParticipantLabels(ticketId, shared?.ticket.participants ?? []);
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    db.categories
+      .toArray()
+      .then((cats) => {
+        if (active) setCategories(cats);
+      })
+      .catch(() => {
+        /* sin categorias: el selector queda solo con "Sin categoría" */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const changeCategory = async (categoryId: string | null) => {
+    const previous = shared?.categoryId ?? null;
+    setShared((cur) => (cur ? { ...cur, categoryId } : cur));
+    try {
+      await sharingService.setSharedCategory(ticketId, categoryId);
+    } catch (e: any) {
+      setShared((cur) => (cur ? { ...cur, categoryId: previous } : cur));
+      setError(e?.message || 'No se pudo cambiar la categoría.');
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -139,6 +168,29 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
         <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-2xl px-3 py-2.5 text-[11px] font-bold">
           <Lock size={14} className="shrink-0" />
           Solo lectura. Quien creó el ticket es el único que edita el reparto.
+        </div>
+
+        <div className="bg-white border border-gray-100 rounded-2xl px-4 py-3">
+          <label
+            htmlFor="shared-ticket-category"
+            className="text-[10px] font-black text-gray-500 uppercase tracking-widest block"
+          >
+            Mi categoría
+          </label>
+          <select
+            id="shared-ticket-category"
+            value={shared.categoryId && categories.some((c) => c.id === shared.categoryId) ? shared.categoryId : ''}
+            onChange={(e) => changeCategory(e.target.value || null)}
+            className="w-full bg-transparent border-b border-gray-200 py-1.5 font-bold text-sm text-gray-700 focus:outline-none focus:border-indigo-500 transition-colors"
+          >
+            <option value="">Sin categoría</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
+          <p className="text-[11px] text-gray-500 mt-1.5">Solo la ves tú. No cambia la de quien creó el ticket.</p>
         </div>
 
         {error && (
