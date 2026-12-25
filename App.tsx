@@ -14,12 +14,11 @@ import { notificationsService } from './notificationsService';
 import Auth from './views/Auth';
 import ResetPassword from './views/ResetPassword';
 import { useAuth } from './src/contexts/AuthContext';
-import { supabase, supabaseReady, wasRecoveryDetected } from './src/lib/supabase';
+import { supabase, supabaseReady, wasRecoveryDetected, isRecoveryHash } from './src/lib/supabase';
 import { Home, Receipt, Settings as SettingsIcon, PlusCircle, RefreshCw, Users } from 'lucide-react';
 
 function hasRecoveryHash(): boolean {
-  const hash = window.location.hash;
-  return hash.includes('type=recovery') || hash.includes('access_token');
+  return isRecoveryHash(window.location.hash);
 }
 
 const App: React.FC = () => {

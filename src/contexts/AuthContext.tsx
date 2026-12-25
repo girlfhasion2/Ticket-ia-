@@ -6,6 +6,8 @@ import {
   ensureSupabaseConfigured,
   wasRecoveryDetected,
   clearRecoveryDetected,
+  isRecoveryHash,
+  supabaseReady,
 } from '../lib/supabase';
 import { db } from '../../db';
 
@@ -22,6 +24,7 @@ interface AuthContextValue {
   clearPasswordRecovery: () => void;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string) => Promise<AuthResult>;
+  signInWithGoogle: () => Promise<AuthResult>;
   signOut: () => Promise<void>;
 }
 
@@ -33,12 +36,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isConfigured, setIsConfigured] = useState<boolean>(isSupabaseConfigured);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    const hash = window.location.hash;
-    return (
-      wasRecoveryDetected() ||
-      hash.includes('type=recovery') ||
-      hash.includes('access_token')
-    );
+    return wasRecoveryDetected() || isRecoveryHash(window.location.hash);
   });
 
   const clearPasswordRecovery = () => {
@@ -148,6 +146,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { error, needsEmailConfirmation };
   };
 
+  /** Redirige a Google y vuelve a la app con la sesion iniciada. */
+  const signInWithGoogle = async (): Promise<AuthResult> => {
+    const configured = isConfigured || (await ensureSupabaseConfigured());
+    if (!configured) {
+      return {
+        error: new Error(
+          'Faltan las variables VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.'
+        ),
+      };
+    }
+    const client = await supabaseReady;
+    const { error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        // La invitacion pendiente ya esta guardada en el navegador, asi que basta con volver a la raiz.
+        redirectTo: window.location.origin,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+    return { error };
+  };
+
   const signOut = async (): Promise<void> => {
     if (!isConfigured) {
       setUser(null);
@@ -167,6 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearPasswordRecovery,
         signIn,
         signUp,
+        signInWithGoogle,
         signOut,
       }}
     >
