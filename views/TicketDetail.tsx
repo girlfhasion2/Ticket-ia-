@@ -7,7 +7,7 @@ import {
   ArrowLeft, ArrowRight, Camera, Images, Trash2, Plus, Users,
   AlertCircle, Info, CheckCircle2, RefreshCw, UserPlus, X, Undo2, ArchiveX,
   Maximize2, Sparkles, MessageCircle, CreditCard, RotateCcw, Check, Download,
-  ChevronDown, UserRound, Wallet, Search, Clock, Circle
+  ChevronDown, UserRound, Wallet, Search, Clock, Circle, User, Pencil, Minus, LogOut
 } from 'lucide-react';
 import LiveCameraModal from '../components/LiveCameraModal';
 import TicketSharePanel from '../components/TicketSharePanel';
@@ -21,6 +21,7 @@ import ChangePersonSheet from '../components/ChangePersonSheet';
 import { prepareReceiptImage } from '../utils/imageUtils';
 import { formatMoney, formatPriceForInput } from '../utils/format';
 import { settlePersonTotals, isRoundedUp } from '../utils/money';
+import { fractionTerm, withUnitsSuffix, summarizeNames, initialOf } from '../utils/shareDisplay';
 
 const UnitsStepper: React.FC<{
   value: number;
@@ -54,6 +55,59 @@ const UnitsStepper: React.FC<{
       +
     </button>
   </div>
+);
+
+
+/** Círculos con las iniciales de las personas del reparto: máximo dos y un tercero con el resto (+N). */
+const GroupAvatars: React.FC<{ names: string[] }> = ({ names }) => {
+  const shown = names.slice(0, 2);
+  const rest = names.length - shown.length;
+  const base =
+    'w-7 h-7 rounded-full border-2 border-violet-50 text-[11px] font-black flex items-center justify-center shrink-0';
+  return (
+    <div className="flex pl-2 shrink-0" aria-hidden="true">
+      {shown.map((n, i) => (
+        <span key={i} className={`${base} bg-violet-200 text-violet-900 ${i > 0 ? '-ml-2' : ''}`}>
+          {initialOf(n)}
+        </span>
+      ))}
+      {rest > 0 && (
+        <span className={`${base} bg-violet-600 text-white -ml-2 tabular-nums`}>+{rest}</span>
+      )}
+    </div>
+  );
+};
+
+/** Fila con casilla para elegir personas en las hojas de compartir. */
+const PersonCheckRow: React.FC<{
+  name: string;
+  checked: boolean;
+  locked?: boolean;
+  hint?: string;
+  onToggle: () => void;
+}> = ({ name, checked, locked = false, hint, onToggle }) => (
+  <button
+    type="button"
+    role="checkbox"
+    aria-checked={checked}
+    disabled={locked}
+    onClick={onToggle}
+    className={`w-full min-h-[52px] px-3.5 py-1.5 rounded-2xl border flex items-center gap-3 text-left transition-colors ${
+      checked ? 'bg-violet-50 border-violet-300' : 'bg-white border-gray-200'
+    } ${locked ? 'cursor-default' : 'active-scale'}`}
+  >
+    <span
+      className={`w-[22px] h-[22px] rounded-md border-2 flex items-center justify-center shrink-0 ${
+        checked ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-gray-500'
+      }`}
+    >
+      {checked && <Check size={14} strokeWidth={3} />}
+    </span>
+    <span className="flex-1 min-w-0">
+      <span className="block text-sm font-bold text-gray-900 truncate">{name}</span>
+      {hint && <span className="block text-xs text-gray-600">{hint}</span>}
+    </span>
+  </button>
 );
 
 /** Zona realmente visible de la pantalla (se reduce cuando aparece el teclado del móvil). */
@@ -165,6 +219,9 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     units: number;
     personIds: string[];
   } | null>(null);
+  // Hoja de edición de un reparto compartido (modo persona).
+  const [editGroup, setEditGroup] = useState<{ lineId: string; asgnId: string } | null>(null);
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
   const [retainedLineIds, setRetainedLineIds] = useState<string[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -2013,471 +2070,567 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                            );
                          }
                          sharedGroups.forEach(asgn => {
-                           const rawNum = Number.isInteger(asgn.units)
-                             ? asgn.units
-                             : Math.round(asgn.units * 100);
-                           const rawDen = Number.isInteger(asgn.units)
-                             ? asgn.personIds.length
-                             : 100 * asgn.personIds.length;
-                           const g = gcd(rawNum, rawDen);
-                           const rn = rawNum / g;
-                           const rd = rawDen / g;
-                           quantityTerms.push(rd === 1 ? String(rn) : `${rn}/${rd}`);
+                           quantityTerms.push(fractionTerm(asgn.units, asgn.personIds.length));
                          });
                          const carriesText =
-                           quantityTerms.length > 0 ? quantityTerms.join(' + ') : '0';
+                           quantityTerms.length > 0
+                             ? withUnitsSuffix(quantityTerms.join(' + '))
+                             : 'Sin unidades';
 
                          const personLineAmount = line.assignments.reduce((sum, a) => {
                            if (a.units <= 0 || !a.personIds.includes(activePerson.id)) return sum;
                            return sum + (a.units * line.unitPrice) / a.personIds.length;
                          }, 0);
 
-                         const isShareOpen = expandedShareLineId === line.id;
+                         const remainingToGroup = Math.max(0, line.quantity - totalUnitsInAllGroups);
                          const canAddWholeUnit = pendingUnitsRaw >= 1 - 0.001;
                          const canRemoveWholeUnit = wholeUnits > 0.001;
+                         const canShare = joinableGroupsCount > 0 || remainingToGroup > 0.001;
+                         const personName = labelOf(activePerson);
 
                          return (
                            <div
                              key={line.id}
                              className="bg-white border border-gray-100 rounded-3xl shadow-sm overflow-hidden transition-all"
                            >
-                             {/* Cabecera del producto coherente con Por producto */}
+                             {/* Cabecera: producto, unidades x precio y, debajo, la parte de la persona */}
                              <div
-                               className={`p-4 flex justify-between items-center gap-3 text-white transition-colors duration-500 ${
+                               className={`text-white transition-colors duration-500 ${
                                  isFullyAssigned ? 'bg-green-600' : 'bg-indigo-900'
                                }`}
                              >
-                               <div className="min-w-0 flex-1">
-                                 <h4 className="font-black text-xs uppercase truncate">
-                                   {line.description}
-                                 </h4>
-                                 <p className="text-[11px] opacity-80 font-bold tabular-nums">
-                                   {line.quantity} uds × {formatMoney(line.unitPrice)}
-                                 </p>
+                               <div className="px-4 pt-4 pb-3 flex justify-between items-center gap-3">
+                                 <div className="min-w-0 flex-1">
+                                   <h4 className="font-black text-xs uppercase truncate">
+                                     {line.description}
+                                   </h4>
+                                   <p className="text-[11px] opacity-80 font-bold tabular-nums">
+                                     {line.quantity} uds × {formatMoney(line.unitPrice)}/ud
+                                   </p>
+                                 </div>
+                                 <div
+                                   className={`px-3.5 py-1.5 rounded-full text-[10px] font-black tracking-widest shadow-inner flex items-center justify-center shrink-0 ${
+                                     isFullyAssigned ? 'bg-white/20' : 'bg-amber-500 animate-pulse'
+                                   }`}
+                                 >
+                                   {isFullyAssigned ? (
+                                     <Check size={16} strokeWidth={3} />
+                                   ) : (
+                                     `${pendingUnits} PEND.`
+                                   )}
+                                 </div>
                                </div>
-                               <div
-                                 className={`px-3.5 py-1.5 rounded-full text-[10px] font-black tracking-widest shadow-inner flex items-center justify-center shrink-0 ${
-                                   isFullyAssigned ? 'bg-white/20' : 'bg-amber-500 animate-pulse'
-                                 }`}
-                               >
-                                 {isFullyAssigned ? (
-                                   <Check size={16} strokeWidth={3} />
-                                 ) : (
-                                   `${pendingUnits} PEND.`
-                                 )}
+                               <div className="px-4 py-2.5 bg-white/15 flex items-center justify-between gap-3">
+                                 <div className="min-w-0 flex-1">
+                                   <span className="block text-[10px] font-black uppercase tracking-widest opacity-80 truncate">
+                                     Parte de {personName}
+                                   </span>
+                                   <span className="block text-sm font-bold tabular-nums break-words">
+                                     {carriesText}
+                                   </span>
+                                 </div>
+                                 <span className="text-[22px] leading-none font-black tabular-nums shrink-0">
+                                   {formatMoney(personLineAmount)}
+                                 </span>
                                </div>
                              </div>
 
-                             {/* Resumen para la persona + controles */}
-                             <div className="p-4 space-y-3.5">
-                               <div className="flex items-center justify-between gap-3">
-                                 <div className="min-w-0 flex-1">
-                                   <span className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-0.5">
-                                     Lleva
-                                   </span>
-                                   <p className="text-base font-black text-gray-900 tabular-nums break-words">
-                                     {carriesText}
-                                   </p>
-                                 </div>
-                                 <div className="px-3.5 py-2 rounded-2xl bg-indigo-50 border border-indigo-100 text-right shrink-0">
-                                   <span className="block text-[9px] font-black text-indigo-500 uppercase tracking-widest leading-none mb-1">
-                                     Su importe
-                                   </span>
-                                   <span className="text-lg font-black text-indigo-700 tabular-nums leading-none">
-                                     {formatMoney(personLineAmount)}
+                             {/* Bloque 1: unidades enteras, solo para esta persona */}
+                             <div className="flex items-center justify-between gap-2 pl-4 pr-2.5 py-2 border-l-4 border-indigo-600 bg-white">
+                               <div className="flex items-center gap-2.5 min-w-0 text-indigo-700">
+                                 <User size={20} className="shrink-0" aria-hidden="true" />
+                                 <div className="min-w-0">
+                                   <span className="block text-[13px] font-black text-indigo-950">Enteras</span>
+                                   <span className="block text-xs text-gray-600 truncate">
+                                     Solo para {personName}
                                    </span>
                                  </div>
                                </div>
-
-                               <div className="flex items-end justify-between gap-2 pt-0.5">
-                                 <div className="flex flex-col gap-1">
-                                 <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest">
-                                   Enteras
-                                 </span>
-                                 <div className="flex items-center gap-2">
-                                   <button
-                                     type="button"
-                                     aria-label={`Quitar una unidad entera de ${line.description}`}
-                                     disabled={!canRemoveWholeUnit}
-                                     onClick={() => removePersonWholeUnit(line.id, activePerson.id)}
-                                     className="w-11 h-11 rounded-xl border-[1.5px] border-indigo-200 bg-indigo-50 text-indigo-600 text-xl font-black flex items-center justify-center active-scale disabled:opacity-30 transition-opacity"
-                                   >
-                                     −
-                                   </button>
-                                   <span className="min-w-[2.25rem] text-center font-black text-sm text-gray-900 tabular-nums">
-                                     {Number.isInteger(wholeUnits)
-                                       ? wholeUnits
-                                       : Number(wholeUnits.toFixed(2))}
-                                   </span>
-                                   <button
-                                     type="button"
-                                     aria-label={`Añadir una unidad entera de ${line.description}`}
-                                     disabled={!canAddWholeUnit}
-                                     onClick={() => addPersonWholeUnit(line.id, activePerson.id)}
-                                     className="w-11 h-11 rounded-xl border-[1.5px] border-indigo-200 bg-indigo-50 text-indigo-600 text-xl font-black flex items-center justify-center active-scale disabled:opacity-30 transition-opacity"
-                                   >
-                                     +
-                                   </button>
-                                 </div>
-                                 </div>
-
+                               <div className="flex items-center gap-0.5 shrink-0">
                                  <button
                                    type="button"
-                                   aria-expanded={isShareOpen}
-                                   aria-label={
-                                     joinableGroupsCount > 0
-                                       ? `Compartir ${line.description} (${joinableGroupsCount} ${
-                                           joinableGroupsCount === 1 ? 'grupo disponible' : 'grupos disponibles'
-                                         })`
-                                       : `Compartir ${line.description}`
-                                   }
-                                   onClick={() => {
-                                     setNewGroupDraft(null);
-                                     setExpandedShareLineId(prev =>
-                                       prev === line.id ? null : line.id
-                                     );
-                                   }}
-                                   className={`min-h-[44px] px-3.5 rounded-xl border text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 active-scale transition-colors shrink-0 ${
-                                     isShareOpen
-                                       ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
-                                       : 'bg-gray-50 border-gray-200 text-gray-700 hover:border-indigo-200'
-                                   }`}
+                                   aria-label={`Quitar una unidad entera de ${line.description}`}
+                                   disabled={!canRemoveWholeUnit}
+                                   onClick={() => removePersonWholeUnit(line.id, activePerson.id)}
+                                   className="w-11 h-11 rounded-full border-[1.5px] border-indigo-600 bg-white text-indigo-700 flex items-center justify-center active-scale disabled:opacity-30 transition-opacity"
                                  >
-                                   <Users size={15} className="shrink-0" />
-                                   <span>Compartir</span>
-                                   {joinableGroupsCount > 0 && (
-                                     <span
-                                       className={`px-1.5 py-0.5 rounded-md text-[10px] font-black leading-none tabular-nums ${
-                                         isShareOpen
-                                           ? 'bg-white/20 text-white'
-                                           : 'bg-amber-100 text-amber-800'
-                                       }`}
-                                     >
-                                       +{joinableGroupsCount}
-                                     </span>
-                                   )}
+                                   <Minus size={18} strokeWidth={2.6} />
+                                 </button>
+                                 <span className="min-w-[1.75rem] text-center font-black text-xl text-gray-900 tabular-nums">
+                                   {Number.isInteger(wholeUnits)
+                                     ? wholeUnits
+                                     : Number(wholeUnits.toFixed(2))}
+                                 </span>
+                                 <button
+                                   type="button"
+                                   aria-label={`Añadir una unidad entera de ${line.description}`}
+                                   disabled={!canAddWholeUnit}
+                                   onClick={() => addPersonWholeUnit(line.id, activePerson.id)}
+                                   className="w-11 h-11 rounded-full border-[1.5px] border-indigo-600 bg-white text-indigo-700 flex items-center justify-center active-scale disabled:opacity-30 transition-opacity"
+                                 >
+                                   <Plus size={18} strokeWidth={2.6} />
                                  </button>
                                </div>
                              </div>
 
-                             {/* Detalle plegable Compartir: solo grupos compartidos. Las enteras de la persona se gestionan con − / + */}
-                             {isShareOpen && (() => {
-                               const listedGroups = line.assignments.filter(
-                                 a => !(a.personIds.length === 1 && a.personIds[0] === activePerson.id)
-                               );
-                               const remainingToGroup = Math.max(
-                                 0,
-                                 line.quantity - totalUnitsInAllGroups
-                               );
-                               const draft =
-                                 newGroupDraft && newGroupDraft.lineId === line.id ? newGroupDraft : null;
-                               const draftOthers = draft
-                                 ? draft.personIds.filter(id => id !== activePerson.id)
-                                 : [];
-                               const draftAllOthersSelected =
-                                 ticket.participants.length > 1 &&
-                                 ticket.participants
-                                   .filter(p => p.id !== activePerson.id)
-                                   .every(p => draftOthers.includes(p.id));
-                               return (
-                                 <div className="p-4 space-y-3 bg-gray-50/40 border-t border-gray-100">
-                                   <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                     Compartido con otras personas
-                                   </p>
-                                   {listedGroups.length === 0 && !draft && (
-                                     <p className="text-xs font-bold text-gray-500 text-center py-2">
-                                       Todavía no hay grupos compartidos en este producto.
-                                     </p>
-                                   )}
-                                   {listedGroups.map(asgn => {
-                                     const isMember = asgn.personIds.includes(activePerson.id);
-                                     const groupParticipants = ticket.participants.filter(p =>
-                                       asgn.personIds.includes(p.id)
-                                     );
-                                     const allSelected =
-                                       ticket.participants.length > 0 &&
-                                       ticket.participants.every(p =>
-                                         asgn.personIds.includes(p.id)
-                                       );
-                                     const groupSummary =
-                                       groupParticipants.length === 0
-                                         ? 'Sin personas asignadas'
-                                         : groupParticipants.length === 1
-                                         ? `Solo ${labelOf(groupParticipants[0])}`
-                                         : `Compartido: ${groupParticipants
-                                             .map(p => labelOf(p))
-                                             .join(', ')}`;
-                                     const perPersonGroupAmount =
-                                       groupParticipants.length > 0
-                                         ? (asgn.units * line.unitPrice) / groupParticipants.length
-                                         : 0;
+                             <div className="h-px bg-gray-200" />
 
-                                     return (
-                                       <div
-                                         key={asgn.id}
-                                         className={`p-4 border rounded-2xl shadow-sm space-y-3 ${
-                                           asgn.personIds.length > 0
-                                             ? 'bg-white border-gray-100'
-                                             : 'bg-amber-50/50 border-amber-100'
-                                         }`}
-                                       >
-                                         <div className="flex items-center justify-between gap-2">
-                                           <div className="flex flex-col">
-                                             <span className="text-[9px] font-black text-gray-500 uppercase tracking-tighter mb-1">
-                                               Unidades
-                                             </span>
-                                             <UnitsStepper
-                                               value={asgn.units}
-                                               canIncrease={totalUnitsInAllGroups < line.quantity}
-                                               onChange={v => {
-                                                 retainLineOnFilter(line.id);
-                                                 updateAssignment(line.id, asgn.id, { units: v });
-                                               }}
-                                             />
-                                           </div>
-                                           <button
-                                             type="button"
-                                             aria-label="Eliminar grupo"
-                                             onClick={() => {
-                                               retainLineOnFilter(line.id);
-                                               deleteAssignment(line.id, asgn.id);
-                                             }}
-                                             className="w-11 h-11 flex items-center justify-center text-gray-400 hover:text-red-500 active-scale transition-colors bg-gray-100/50 rounded-xl shrink-0"
-                                           >
-                                             <Trash2 size={18} />
-                                           </button>
-                                         </div>
+                             {/* Bloque 2: unidades compartidas con otras personas */}
+                             <div className="pl-4 pr-3 py-3 border-l-4 border-violet-600 bg-violet-50 space-y-2">
+                               <div className="flex items-center gap-2 text-violet-800">
+                                 <Users size={18} className="shrink-0" aria-hidden="true" />
+                                 <span className="text-[13px] font-black text-violet-950">Compartidas</span>
+                                 <span className="text-xs text-violet-800">con otras personas</span>
+                               </div>
 
-                                         <div className="flex items-center justify-between gap-2 text-xs">
-                                           <span
-                                             className={`font-bold truncate ${
-                                               groupParticipants.length === 0
-                                                 ? 'text-amber-700'
-                                                 : 'text-gray-600'
-                                             }`}
-                                           >
-                                             {groupSummary}
-                                           </span>
-                                           {groupParticipants.length > 0 && (
-                                             <span className="font-black text-indigo-600 tabular-nums shrink-0">
-                                               {formatMoney(perPersonGroupAmount)}/pers.
-                                             </span>
-                                           )}
-                                         </div>
-
-                                         <div className="flex flex-wrap gap-2">
-                                           <button
-                                             type="button"
-                                             onClick={() =>
-                                               toggleAllParticipantsInAssignment(
-                                                 line.id,
-                                                 asgn.id,
-                                                 isMember ? activePerson.id : undefined
-                                               )
-                                             }
-                                             className={`min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-black border transition-all active-scale ${
-                                               allSelected
-                                                 ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
-                                                 : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-                                             }`}
-                                           >
-                                             Todos
-                                           </button>
-                                           {ticket.participants.map(p => {
-                                             const isSelected = asgn.personIds.includes(p.id);
-                                             const isSelf = p.id === activePerson.id;
-                                             if (isSelf && isSelected) {
-                                               return (
-                                                 <button
-                                                   key={p.id}
-                                                   type="button"
-                                                   disabled
-                                                   aria-label={`${labelOf(p)}, incluida en este grupo`}
-                                                   className="min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-black border bg-indigo-600 border-indigo-600 text-white shadow-md cursor-default"
-                                                 >
-                                                   {labelOf(p)}
-                                                 </button>
-                                               );
-                                             }
-                                             return (
-                                               <button
-                                                 key={p.id}
-                                                 type="button"
-                                                 onClick={() => {
-                                                   retainLineOnFilter(line.id);
-                                                   const newPids = isSelected
-                                                     ? asgn.personIds.filter(id => id !== p.id)
-                                                     : [...asgn.personIds, p.id];
-                                                   updateAssignment(line.id, asgn.id, {
-                                                     personIds: newPids,
-                                                   });
-                                                 }}
-                                                 className={`min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-black border transition-all active-scale ${
-                                                   isSelected
-                                                     ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
-                                                     : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'
-                                                 }`}
-                                               >
-                                                 {labelOf(p)}
-                                               </button>
-                                             );
-                                           })}
-                                         </div>
-
-                                         {isMember && (
-                                           <div className="flex justify-end">
-                                             <button
-                                               type="button"
-                                               onClick={() => {
-                                                 retainLineOnFilter(line.id);
-                                                 updateAssignment(line.id, asgn.id, {
-                                                   personIds: asgn.personIds.filter(
-                                                     id => id !== activePerson.id
-                                                   ),
-                                                 });
-                                               }}
-                                               className="min-h-[44px] px-2 text-[10px] font-black text-gray-500 hover:text-red-500 uppercase tracking-widest underline underline-offset-2 active-scale"
-                                             >
-                                               Salir del grupo
-                                             </button>
-                                           </div>
-                                         )}
-                                       </div>
-                                     );
-                                   })}
-
-                                   {draft && (
-                                     <div className="p-4 border border-indigo-200 rounded-2xl shadow-sm space-y-3 bg-white">
-                                       <span className="block text-[10px] font-black text-indigo-600 uppercase tracking-widest">
-                                         Nuevo reparto compartido
+                               {sharedGroups.map(asgn => {
+                                 const others = ticket.participants.filter(
+                                   p => asgn.personIds.includes(p.id) && p.id !== activePerson.id
+                                 );
+                                 const otherNames = others.map(p => labelOf(p));
+                                 const perPerson = (asgn.units * line.unitPrice) / asgn.personIds.length;
+                                 return (
+                                   <div
+                                     key={asgn.id}
+                                     className="flex items-center gap-2.5 pl-3 pr-1 min-h-[56px] bg-white border border-violet-200 rounded-xl"
+                                   >
+                                     <GroupAvatars names={otherNames} />
+                                     <div className="min-w-0 flex-1">
+                                       <span className="block text-[13px] font-bold text-violet-950 truncate">
+                                         {summarizeNames(otherNames)}
                                        </span>
-                                       <div className="flex flex-col">
-                                         <span className="text-[9px] font-black text-gray-500 uppercase tracking-tighter mb-1">
-                                           Unidades a compartir
-                                         </span>
-                                         <UnitsStepper
-                                           value={draft.units}
-                                           canIncrease={draft.units < remainingToGroup - 0.001}
-                                           onChange={v => setNewGroupDraft({ ...draft, units: v })}
-                                         />
-                                       </div>
-                                       <div className="flex flex-wrap gap-2">
-                                         <button
-                                           type="button"
-                                           onClick={() =>
-                                             setNewGroupDraft({
-                                               ...draft,
-                                               personIds: draftAllOthersSelected
-                                                 ? [activePerson.id]
-                                                 : ticket.participants.map(p => p.id),
-                                             })
-                                           }
-                                           className={`min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-black border transition-all active-scale ${
-                                             draftAllOthersSelected
-                                               ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
-                                               : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-                                           }`}
-                                         >
-                                           Todos
-                                         </button>
-                                         {ticket.participants.map(p => {
-                                           const isSelf = p.id === activePerson.id;
-                                           const isSelected = isSelf || draft.personIds.includes(p.id);
-                                           if (isSelf) {
-                                             return (
-                                               <button
-                                                 key={p.id}
-                                                 type="button"
-                                                 disabled
-                                                 aria-label={`${labelOf(p)}, incluida en este grupo`}
-                                                 className="min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-black border bg-indigo-600 border-indigo-600 text-white shadow-md cursor-default"
-                                               >
-                                                 {labelOf(p)}
-                                               </button>
-                                             );
-                                           }
-                                           return (
-                                             <button
-                                               key={p.id}
-                                               type="button"
-                                               onClick={() =>
-                                                 setNewGroupDraft({
-                                                   ...draft,
-                                                   personIds: isSelected
-                                                     ? draft.personIds.filter(id => id !== p.id)
-                                                     : [...draft.personIds, p.id],
-                                                 })
-                                               }
-                                               className={`min-h-[44px] px-3.5 py-2 rounded-xl text-[11px] font-black border transition-all active-scale ${
-                                                 isSelected
-                                                   ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
-                                                   : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'
-                                               }`}
-                                             >
-                                               {labelOf(p)}
-                                             </button>
-                                           );
-                                         })}
-                                       </div>
-                                       <div className="flex items-center justify-between gap-2 text-xs">
-                                         <span className="font-bold text-gray-600">
-                                           {draftOthers.length === 0
-                                             ? 'Elige con quién lo compartes'
-                                             : `Entre ${draftOthers.length + 1} personas`}
-                                         </span>
-                                         {draftOthers.length > 0 && (
-                                           <span className="font-black text-indigo-600 tabular-nums shrink-0">
-                                             {formatMoney(
-                                               (draft.units * line.unitPrice) / (draftOthers.length + 1)
-                                             )}
-                                             /pers.
-                                           </span>
-                                         )}
-                                       </div>
-                                       <div className="flex gap-2">
-                                         <button
-                                           type="button"
-                                           onClick={() => setNewGroupDraft(null)}
-                                           className="min-h-[44px] flex-1 rounded-xl border border-gray-200 bg-white text-[11px] font-black text-gray-600 uppercase tracking-widest active-scale"
-                                         >
-                                           Cancelar
-                                         </button>
-                                         <button
-                                           type="button"
-                                           disabled={draftOthers.length === 0}
-                                           onClick={() => createSharedGroupFromDraft(activePerson.id)}
-                                           className="min-h-[44px] flex-1 rounded-xl bg-indigo-600 text-white text-[11px] font-black uppercase tracking-widest active-scale disabled:opacity-40"
-                                         >
-                                           Crear grupo
-                                         </button>
-                                       </div>
+                                       <span className="block text-xs text-violet-800 tabular-nums">
+                                         {withUnitsSuffix(fractionTerm(asgn.units, asgn.personIds.length))} ·{' '}
+                                         {formatMoney(perPerson)}/pers.
+                                       </span>
                                      </div>
-                                   )}
-
-                                   {!draft && remainingToGroup > 0.001 && (
                                      <button
                                        type="button"
-                                       onClick={() =>
-                                         setNewGroupDraft({
-                                           lineId: line.id,
-                                           units:
-                                             remainingToGroup >= 1
-                                               ? 1
-                                               : Number(remainingToGroup.toFixed(2)),
-                                           personIds: [activePerson.id],
-                                         })
-                                       }
-                                       className="w-full min-h-[44px] border-2 border-dashed border-indigo-100 bg-white/80 rounded-2xl py-3 px-4 text-[10px] font-black text-indigo-400 uppercase tracking-widest active-scale"
+                                       aria-label={`Editar el reparto compartido ${summarizeNames(otherNames)}`}
+                                       onClick={() => {
+                                         setConfirmDeleteGroup(false);
+                                         setEditGroup({ lineId: line.id, asgnId: asgn.id });
+                                       }}
+                                       className="w-11 h-11 rounded-xl text-violet-700 flex items-center justify-center active-scale shrink-0"
                                      >
-                                       + NUEVO GRUPO DE REPARTO
+                                       <Pencil size={16} />
                                      </button>
+                                   </div>
+                                 );
+                               })}
+
+                               {canShare ? (
+                                 <button
+                                   type="button"
+                                   aria-label={
+                                     joinableGroupsCount > 0
+                                       ? `Compartir una unidad de ${line.description} (${joinableGroupsCount} ${
+                                           joinableGroupsCount === 1 ? 'reparto disponible' : 'repartos disponibles'
+                                         } para unirse)`
+                                       : `Compartir una unidad de ${line.description}`
+                                   }
+                                   onClick={() => {
+                                     setNewGroupDraft(
+                                       remainingToGroup > 0.001
+                                         ? {
+                                             lineId: line.id,
+                                             units:
+                                               remainingToGroup >= 1
+                                                 ? 1
+                                                 : Number(remainingToGroup.toFixed(2)),
+                                             personIds: [activePerson.id],
+                                           }
+                                         : null
+                                     );
+                                     setExpandedShareLineId(line.id);
+                                   }}
+                                   className="w-full min-h-[44px] rounded-xl border-[1.5px] border-dashed border-violet-400 bg-white text-violet-800 text-xs font-black flex items-center justify-center gap-1.5 active-scale"
+                                 >
+                                   <Plus size={14} strokeWidth={2.6} />
+                                   Compartir una unidad
+                                   {joinableGroupsCount > 0 && (
+                                     <span className="ml-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] leading-none tabular-nums">
+                                       +{joinableGroupsCount}
+                                     </span>
                                    )}
-                                 </div>
-                               );
-                             })()}
+                                 </button>
+                               ) : (
+                                 sharedGroups.length === 0 && (
+                                   <p className="text-xs text-violet-800 py-1">
+                                     No quedan unidades libres para compartir.
+                                   </p>
+                                 )
+                               )}
+                             </div>
                            </div>
                          );
                        })}
+                       {/* Hoja: compartir una unidad (unirse a un reparto o crear uno nuevo) */}
+                       {(() => {
+                         const sheetLine = expandedShareLineId
+                           ? ticket.lines.find(l => l.id === expandedShareLineId)
+                           : null;
+                         if (!sheetLine) return null;
+                         const used = sheetLine.assignments.reduce((s, a) => s + a.units, 0);
+                         const remaining = Math.max(0, sheetLine.quantity - used);
+                         const joinable = sheetLine.assignments.filter(
+                           a =>
+                             a.personIds.length > 0 &&
+                             !a.personIds.includes(activePerson.id) &&
+                             a.units > 0
+                         );
+                         const draft =
+                           newGroupDraft && newGroupDraft.lineId === sheetLine.id ? newGroupDraft : null;
+                         const draftOthers = draft
+                           ? draft.personIds.filter(id => id !== activePerson.id)
+                           : [];
+                         const otherPeople = ticket.participants.filter(p => p.id !== activePerson.id);
+                         const closeShare = () => {
+                           setExpandedShareLineId(null);
+                           setNewGroupDraft(null);
+                         };
+                         const personName = labelOf(activePerson);
+                         return (
+                           <BottomSheet
+                             onClose={closeShare}
+                             ariaLabel={`Compartir una unidad de ${sheetLine.description}`}
+                             header={
+                               <div className="px-5 pt-3 pb-1 flex items-start justify-between gap-3">
+                                 <div className="min-w-0">
+                                   <h3 className="text-lg font-black text-gray-900">Compartir una unidad</h3>
+                                   <p className="text-sm text-gray-600 truncate">
+                                     {sheetLine.description} · {formatMoney(sheetLine.unitPrice)}/ud
+                                   </p>
+                                 </div>
+                                 <button
+                                   type="button"
+                                   aria-label="Cerrar"
+                                   onClick={closeShare}
+                                   className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-500 active-scale shrink-0"
+                                 >
+                                   <X size={20} />
+                                 </button>
+                               </div>
+                             }
+                             footer={
+                               <div className="flex gap-3 px-5 pt-3">
+                                 <button
+                                   type="button"
+                                   onClick={closeShare}
+                                   className="flex-1 min-h-[52px] rounded-2xl bg-gray-100 text-gray-700 text-sm font-black active-scale"
+                                 >
+                                   {draft ? 'Cancelar' : 'Cerrar'}
+                                 </button>
+                                 {draft && (
+                                   <button
+                                     type="button"
+                                     disabled={draftOthers.length === 0}
+                                     onClick={() => {
+                                       createSharedGroupFromDraft(activePerson.id);
+                                       setExpandedShareLineId(null);
+                                     }}
+                                     className="flex-[1.4] min-h-[52px] rounded-2xl bg-indigo-600 text-white text-sm font-black active-scale disabled:opacity-40"
+                                   >
+                                     Compartir
+                                   </button>
+                                 )}
+                               </div>
+                             }
+                           >
+                             <div className="px-5 pt-3 pb-2 space-y-5">
+                               {joinable.length > 0 && (
+                                 <section className="space-y-2">
+                                   <h4 className="text-[11px] font-black uppercase tracking-widest text-gray-600">
+                                     Unirte a una ya compartida
+                                   </h4>
+                                   {joinable.map(asgn => {
+                                     const names = ticket.participants
+                                       .filter(p => asgn.personIds.includes(p.id))
+                                       .map(p => labelOf(p));
+                                     return (
+                                       <div
+                                         key={asgn.id}
+                                         className="flex items-center gap-2 pl-3.5 pr-2 py-2 bg-violet-50 border border-violet-200 rounded-2xl"
+                                       >
+                                         <div className="min-w-0 flex-1">
+                                           <span className="block text-sm font-bold text-violet-950 truncate">
+                                             {summarizeNames(names, 28)}
+                                           </span>
+                                           <span className="block text-xs text-violet-800 tabular-nums">
+                                             {personName} pasaría a{' '}
+                                             {withUnitsSuffix(fractionTerm(asgn.units, asgn.personIds.length + 1))}
+                                           </span>
+                                         </div>
+                                         <button
+                                           type="button"
+                                           onClick={() => {
+                                             retainLineOnFilter(sheetLine.id);
+                                             updateAssignment(sheetLine.id, asgn.id, {
+                                               personIds: [...asgn.personIds, activePerson.id],
+                                             });
+                                             closeShare();
+                                           }}
+                                           className="min-h-[44px] px-4 rounded-xl bg-violet-600 text-white text-xs font-black active-scale shrink-0"
+                                         >
+                                           Unirme
+                                         </button>
+                                       </div>
+                                     );
+                                   })}
+                                 </section>
+                               )}
+
+                               {draft ? (
+                                 <section className="space-y-2">
+                                   <h4 className="text-[11px] font-black uppercase tracking-widest text-gray-600">
+                                     {joinable.length > 0 ? 'O crear una nueva contigo' : 'Crear una nueva contigo'}
+                                   </h4>
+                                   {remaining >= 1 && (
+                                     <div className="flex items-center justify-between gap-3 px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-2xl">
+                                       <span className="text-sm font-bold text-gray-800">
+                                         Unidades a compartir
+                                       </span>
+                                       <UnitsStepper
+                                         value={draft.units}
+                                         canIncrease={draft.units < remaining - 0.001}
+                                         onChange={v => setNewGroupDraft({ ...draft, units: v })}
+                                       />
+                                     </div>
+                                   )}
+                                   {otherPeople.length === 0 && (
+                                     <p className="text-sm text-gray-600">
+                                       No hay más personas en el ticket. Añádelas en la pestaña Personas.
+                                     </p>
+                                   )}
+                                   {otherPeople.map(p => (
+                                     <PersonCheckRow
+                                       key={p.id}
+                                       name={labelOf(p)}
+                                       checked={draft.personIds.includes(p.id)}
+                                       onToggle={() =>
+                                         setNewGroupDraft({
+                                           ...draft,
+                                           personIds: draft.personIds.includes(p.id)
+                                             ? draft.personIds.filter(id => id !== p.id)
+                                             : [...draft.personIds, p.id],
+                                         })
+                                       }
+                                     />
+                                   ))}
+                                   <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-2xl bg-indigo-50 text-indigo-950">
+                                     <span className="text-sm leading-snug">
+                                       {draftOthers.length === 0
+                                         ? 'Elige con quién la compartes'
+                                         : `${draft.units} ${draft.units === 1 ? 'ud' : 'uds'} entre ${
+                                             draftOthers.length + 1
+                                           } personas`}
+                                       {draftOthers.length > 0 && (
+                                         <>
+                                           <br />
+                                           <b>
+                                             {withUnitsSuffix(fractionTerm(draft.units, draftOthers.length + 1))} cada una
+                                           </b>
+                                         </>
+                                       )}
+                                     </span>
+                                     {draftOthers.length > 0 && (
+                                       <b className="text-xl tabular-nums shrink-0">
+                                         {formatMoney(
+                                           (draft.units * sheetLine.unitPrice) / (draftOthers.length + 1)
+                                         )}
+                                       </b>
+                                     )}
+                                   </div>
+                                 </section>
+                               ) : (
+                                 joinable.length === 0 && (
+                                   <p className="text-sm text-gray-600">
+                                     No quedan unidades libres para compartir.
+                                   </p>
+                                 )
+                               )}
+                             </div>
+                           </BottomSheet>
+                         );
+                       })()}
+
+                       {/* Hoja: editar, salir o eliminar un reparto compartido */}
+                       {(() => {
+                         const editLine = editGroup
+                           ? ticket.lines.find(l => l.id === editGroup.lineId)
+                           : null;
+                         const editAsgn = editLine?.assignments.find(a => a.id === editGroup?.asgnId);
+                         if (!editGroup || !editLine || !editAsgn) return null;
+                         const used = editLine.assignments.reduce((s, a) => s + a.units, 0);
+                         const isMember = editAsgn.personIds.includes(activePerson.id);
+                         const closeEdit = () => {
+                           setEditGroup(null);
+                           setConfirmDeleteGroup(false);
+                         };
+                         const count = editAsgn.personIds.length;
+                         return (
+                           <BottomSheet
+                             onClose={closeEdit}
+                             ariaLabel="Editar reparto compartido"
+                             header={
+                               <div className="px-5 pt-3 pb-1 flex items-start justify-between gap-3">
+                                 <div className="min-w-0">
+                                   <h3 className="text-lg font-black text-gray-900">
+                                     Editar unidad compartida
+                                   </h3>
+                                   <p className="text-sm text-gray-600 truncate">
+                                     {editLine.description} · {formatMoney(editLine.unitPrice)}/ud
+                                   </p>
+                                 </div>
+                                 <button
+                                   type="button"
+                                   aria-label="Cerrar"
+                                   onClick={closeEdit}
+                                   className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-500 active-scale shrink-0"
+                                 >
+                                   <X size={20} />
+                                 </button>
+                               </div>
+                             }
+                             footer={
+                               <div className="px-5 pt-3">
+                                 <button
+                                   type="button"
+                                   onClick={closeEdit}
+                                   className="w-full min-h-[52px] rounded-2xl bg-indigo-600 text-white text-sm font-black active-scale"
+                                 >
+                                   Listo
+                                 </button>
+                               </div>
+                             }
+                           >
+                             <div className="px-5 pt-3 pb-2 space-y-3">
+                               <h4 className="text-[11px] font-black uppercase tracking-widest text-gray-600">
+                                 Quién la comparte
+                               </h4>
+                               <div className="flex items-center justify-between gap-3 px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-2xl">
+                                 <span className="text-sm font-bold text-gray-800">Unidades del reparto</span>
+                                 <UnitsStepper
+                                   value={editAsgn.units}
+                                   canIncrease={used < editLine.quantity - 0.001}
+                                   onChange={v => {
+                                     retainLineOnFilter(editLine.id);
+                                     updateAssignment(editLine.id, editAsgn.id, { units: v });
+                                   }}
+                                 />
+                               </div>
+                               {ticket.participants.map(p => {
+                                 const checked = editAsgn.personIds.includes(p.id);
+                                 const isSelf = p.id === activePerson.id;
+                                 return (
+                                   <PersonCheckRow
+                                     key={p.id}
+                                     name={labelOf(p)}
+                                     checked={checked}
+                                     locked={isSelf && checked}
+                                     hint={isSelf && checked ? 'Incluida' : undefined}
+                                     onToggle={() => {
+                                       retainLineOnFilter(editLine.id);
+                                       updateAssignment(editLine.id, editAsgn.id, {
+                                         personIds: checked
+                                           ? editAsgn.personIds.filter(id => id !== p.id)
+                                           : [...editAsgn.personIds, p.id],
+                                       });
+                                     }}
+                                   />
+                                 );
+                               })}
+                               <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-2xl bg-indigo-50 text-indigo-950">
+                                 <span className="text-sm leading-snug">
+                                   {count === 0
+                                     ? 'Sin personas asignadas'
+                                     : `${editAsgn.units} ${editAsgn.units === 1 ? 'ud' : 'uds'} entre ${count} ${
+                                         count === 1 ? 'persona' : 'personas'
+                                       }`}
+                                   {count > 0 && (
+                                     <>
+                                       <br />
+                                       <b>
+                                         {withUnitsSuffix(fractionTerm(editAsgn.units, count))} cada una
+                                       </b>
+                                     </>
+                                   )}
+                                 </span>
+                                 {count > 0 && (
+                                   <b className="text-xl tabular-nums shrink-0">
+                                     {formatMoney((editAsgn.units * editLine.unitPrice) / count)}
+                                   </b>
+                                 )}
+                               </div>
+
+                               <div className="border-t border-gray-200 pt-2">
+                                 {isMember && (
+                                   <button
+                                     type="button"
+                                     onClick={() => {
+                                       retainLineOnFilter(editLine.id);
+                                       updateAssignment(editLine.id, editAsgn.id, {
+                                         personIds: editAsgn.personIds.filter(id => id !== activePerson.id),
+                                       });
+                                       closeEdit();
+                                     }}
+                                     className="w-full min-h-[56px] flex items-center gap-3 text-left active-scale"
+                                   >
+                                     <LogOut size={20} className="text-gray-600 shrink-0" />
+                                     <span>
+                                       <b className="block text-sm text-gray-900">Salir del reparto</b>
+                                       <span className="block text-xs text-gray-600">
+                                         {labelOf(activePerson)} deja de compartirla. Los demás la mantienen.
+                                       </span>
+                                     </span>
+                                   </button>
+                                 )}
+                                 {!confirmDeleteGroup ? (
+                                   <button
+                                     type="button"
+                                     onClick={() => setConfirmDeleteGroup(true)}
+                                     className="w-full min-h-[56px] flex items-center gap-3 text-left active-scale"
+                                   >
+                                     <Trash2 size={20} className="text-red-700 shrink-0" />
+                                     <span>
+                                       <b className="block text-sm text-red-700">Eliminar para todos</b>
+                                       <span className="block text-xs text-red-900">
+                                         Nadie la tendrá asignada.
+                                       </span>
+                                     </span>
+                                   </button>
+                                 ) : (
+                                   <div className="p-3 rounded-2xl bg-red-50 border border-red-200 space-y-2">
+                                     <p className="text-sm text-red-900 font-bold">
+                                       ¿Eliminar este reparto? Las unidades quedarán pendientes de asignar.
+                                     </p>
+                                     <div className="flex gap-2">
+                                       <button
+                                         type="button"
+                                         onClick={() => setConfirmDeleteGroup(false)}
+                                         className="flex-1 min-h-[44px] rounded-xl bg-white border border-gray-200 text-sm font-black text-gray-700 active-scale"
+                                       >
+                                         Cancelar
+                                       </button>
+                                       <button
+                                         type="button"
+                                         onClick={() => {
+                                           retainLineOnFilter(editLine.id);
+                                           deleteAssignment(editLine.id, editAsgn.id);
+                                           closeEdit();
+                                         }}
+                                         className="flex-1 min-h-[44px] rounded-xl bg-red-600 text-white text-sm font-black active-scale"
+                                       >
+                                         Eliminar
+                                       </button>
+                                     </div>
+                                   </div>
+                                 )}
+                               </div>
+                             </div>
+                           </BottomSheet>
+                         );
+                       })()}
                      </div>
                    )}
                  </>
