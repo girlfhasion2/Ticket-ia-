@@ -3,6 +3,8 @@ export interface Person {
   name: string;
   /** Si es un amigo de la app: su id de usuario. Sin él, es un nombre libre. */
   userId?: string;
+  /** Se unio por enlace escribiendo su propio nombre: a todos se les muestra ese nombre, no el de su perfil. */
+  selfNamed?: boolean;
 }
 
 export interface Assignment {

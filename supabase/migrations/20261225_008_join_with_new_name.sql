@@ -13,6 +13,10 @@
 --   * Si ya tienes un nombre elegido en este ticket, no se añade otro.
 --   * Máximo 40 caracteres.
 --   * El propietario recibe el aviso de "se ha unido" de siempre.
+--   * El participante nuevo lleva selfNamed = true: todos ven el nombre que
+--     escribio, no el de su perfil o correo.
+--
+-- Es repetible: se puede volver a ejecutar sin problema.
 --
 -- Aviso: si el propietario tiene el ticket abierto mientras alguien se une,
 -- su próximo guardado puede sobrescribir al participante nuevo (el ticket se
@@ -87,7 +91,7 @@ begin
       tk.data::jsonb,
       '{participants}',
       coalesce((tk.data::jsonb) -> 'participants', '[]'::jsonb)
-        || jsonb_build_array(jsonb_build_object('id', new_id, 'name', new_name, 'userId', me::text))
+        || jsonb_build_array(jsonb_build_object('id', new_id, 'name', new_name, 'userId', me::text, 'selfNamed', true))
     )
     where id = tk.id;
     target := new_id;

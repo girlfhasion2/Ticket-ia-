@@ -12,6 +12,7 @@ import LiveCameraModal from '../components/LiveCameraModal';
 import TicketSharePanel from '../components/TicketSharePanel';
 import ParticipantPicker from '../components/ParticipantPicker';
 import { useParticipantLabels } from '../hooks/useParticipantLabels';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { Friend } from '../friendsService';
 import { sharingService, PaymentStatus } from '../sharingService';
 import BottomSheet from '../components/BottomSheet';
@@ -263,6 +264,23 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   }, []);
 
   const labelOf = useParticipantLabels(ticket?.id, ticket?.participants ?? []);
+
+  // Si alguien se une al ticket (por enlace) mientras esta abierto, aparece solo en esta pantalla.
+  useAutoRefresh(
+    async () => {
+      if (!ticket || !isPersistedRef.current) return;
+      const serverPeople = await db.tickets.getParticipants(ticket.id);
+      if (!serverPeople) return;
+      setTicket((cur) => {
+        if (!cur) return cur;
+        const have = new Set(cur.participants.map((p) => p.id));
+        const joined = serverPeople.filter((p) => !have.has(p.id) && !knownParticipantIdsRef.current.has(p.id));
+        return joined.length > 0 ? { ...cur, participants: [...cur.participants, ...joined] } : cur;
+      });
+    },
+    8000,
+    !!ticket?.id
+  );
 
   // Estado de pago de los amigos de la app vinculados a este ticket (solo lectura, vuelve a cargarse al abrir el Resumen).
   const linkedFriendsKey = ticket ? ticket.participants.filter((p) => p.userId).map((p) => p.id).join('|') : '';

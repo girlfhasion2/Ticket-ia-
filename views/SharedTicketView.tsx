@@ -5,6 +5,7 @@ import { friendsService } from '../friendsService';
 import { formatMoney } from '../utils/format';
 import { computeTicketTotals } from '../utils/ticketTotals';
 import { useParticipantLabels } from '../hooks/useParticipantLabels';
+import { useAutoRefresh } from '../hooks/useAutoRefresh';
 
 interface SharedTicketViewProps {
   ticketId: string;
@@ -35,6 +36,12 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   useEffect(() => {
     load();
   }, [load]);
+
+  // Se actualiza solo (sin mostrar errores de red) mientras la pantalla esta a la vista.
+  useAutoRefresh(async () => {
+    const s = await sharingService.getSharedTicket(ticketId);
+    if (s) setShared(s);
+  }, 12000, !loading && !leaving);
 
   const leave = async () => {
     if (!window.confirm('¿Salir de este ticket? Dejarás de verlo.')) return;
