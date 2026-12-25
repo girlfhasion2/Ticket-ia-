@@ -1,16 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { Users, ChevronRight } from 'lucide-react';
+import { Users, ChevronRight, Archive, ArchiveRestore } from 'lucide-react';
+import SwipeRow from './SwipeRow';
 import { sharingService, SharedTicket } from '../sharingService';
 import { formatMoney } from '../utils/format';
 import { computeTicketTotals } from '../utils/ticketTotals';
 
 interface SharedTicketsSectionProps {
   onOpen: (ticketId: string) => void;
+  /** Mostrar solo los archivados (true) o solo los activos (false). */
+  showArchived?: boolean;
+  /** Avisa de cuantos tickets compartidos tengo archivados. */
+  onArchivedCountChange?: (count: number) => void;
 }
 
 /** Tickets que otros han compartido contigo. No se muestra nada si no hay ninguno. */
-const SharedTicketsSection: React.FC<SharedTicketsSectionProps> = ({ onOpen }) => {
+const SharedTicketsSection: React.FC<SharedTicketsSectionProps> = ({
+  onOpen,
+  showArchived = false,
+  onArchivedCountChange,
+}) => {
   const [items, setItems] = useState<SharedTicket[]>([]);
+  const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    onArchivedCountChange?.(items.filter((s) => s.archived).length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
+
+  const setArchived = async (ticketId: string, archived: boolean) => {
+    setSwipeOpenId(null);
+    setError(null);
+    try {
+      await sharingService.setSharedArchived(ticketId, archived);
+      setItems((prev) => prev.map((s) => (s.ticketId === ticketId ? { ...s, archived } : s)));
+    } catch (e: any) {
+      setError(e?.message || 'No se pudo archivar el ticket.');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -28,22 +55,24 @@ const SharedTicketsSection: React.FC<SharedTicketsSectionProps> = ({ onOpen }) =
     };
   }, []);
 
-  if (items.length === 0) return null;
+  const visible = items.filter((s) => s.archived === showArchived);
+  if (visible.length === 0) return null;
 
   return (
     <section className="mb-5">
       <div className="flex items-center gap-2 px-1 mb-2">
         <Users size={14} className="text-indigo-600" />
         <h2 className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-          Compartidos contigo
+          {showArchived ? 'Archivados compartidos contigo' : 'Compartidos contigo'}
         </h2>
       </div>
+      {error && <p className="px-1 mb-2 text-xs font-bold text-red-600">{error}</p>}
       <div className="space-y-2">
-        {items.map((s) => {
+        {visible.map((s) => {
           const mine = s.myParticipantId
             ? computeTicketTotals(s.ticket).totals[s.myParticipantId]
             : undefined;
-          return (
+          const card = (
             <button
               key={s.ticketId}
               type="button"
@@ -72,6 +101,25 @@ const SharedTicketsSection: React.FC<SharedTicketsSectionProps> = ({ onOpen }) =
               </div>
               <ChevronRight size={16} className="text-gray-400 shrink-0" />
             </button>
+          );
+          return (
+            <SwipeRow
+              key={s.ticketId}
+              roundedClass="rounded-2xl"
+              open={swipeOpenId === s.ticketId}
+              onOpenChange={(o) => setSwipeOpenId(o ? s.ticketId : null)}
+              actions={[
+                {
+                  key: 'archive',
+                  label: s.archived ? 'Recuperar' : 'Archivar',
+                  icon: s.archived ? <ArchiveRestore size={18} /> : <Archive size={18} />,
+                  className: 'bg-gray-600 text-white',
+                  onClick: () => setArchived(s.ticketId, !s.archived),
+                },
+              ]}
+            >
+              {card}
+            </SwipeRow>
           );
         })}
       </div>

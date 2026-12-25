@@ -36,6 +36,11 @@ export const notificationText = (
         title: `Recordatorio de ${who}`,
         body: `${amount ? `Te recuerda ${amount} del` : 'Te recuerda tu parte del'} ticket «${merchant}».`,
       };
+    case 'ticket_deleted':
+      return {
+        title: `${who} ha eliminado «${merchant}»`,
+        body: 'Ya no aparece en tu lista, junto con sus pagos registrados.',
+      };
     default:
       return { title: who, body: '' };
   }

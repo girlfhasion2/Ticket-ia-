@@ -24,6 +24,8 @@ export interface SharedTicket {
   myParticipantId: string | null;
   myPaymentStatus: PaymentStatus;
   lastReminderAt: string | null;
+  /** Mi copia archivada (solo afecta a mi lista). */
+  archived: boolean;
   ticket: Ticket;
 }
 
@@ -112,6 +114,7 @@ type SharedRow = {
   my_participant_id: string | null;
   my_payment_status: PaymentStatus;
   last_reminder_at: string | null;
+  archived?: boolean | null;
   data: Ticket;
 };
 
@@ -122,6 +125,7 @@ const toShared = (r: SharedRow): SharedTicket => ({
   myParticipantId: r.my_participant_id,
   myPaymentStatus: r.my_payment_status || 'pending',
   lastReminderAt: r.last_reminder_at,
+  archived: !!r.archived,
   ticket: r.data,
 });
 
@@ -207,6 +211,10 @@ export const sharingService = {
     const params: Record<string, unknown> = { p_token: token, p_participant: participantId };
     if (newName) params.p_new_name = newName;
     return rpc<string>('join_ticket_via_invite', params);
+  },
+
+  async setSharedArchived(ticketId: string, archived: boolean): Promise<void> {
+    await rpc<void>('set_shared_ticket_archived', { p_ticket: ticketId, p_archived: archived });
   },
 
   async listSharedTickets(): Promise<SharedTicket[]> {

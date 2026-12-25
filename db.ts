@@ -108,6 +108,15 @@ class SupabaseTicketsStore {
     }
   }
 
+  /** Archiva o recupera tickets propios. Lee cada ticket al momento para no pisar cambios recientes. */
+  async setArchived(ids: string[], archived: boolean): Promise<void> {
+    for (const id of ids) {
+      const ticket = await this.get(id);
+      if (!ticket) continue;
+      await this.put({ ...ticket, archived: archived ? true : undefined });
+    }
+  }
+
   async get(id: string): Promise<Ticket | undefined> {
     const { client, userId } = await getReadyClientAndUserId();
     const { data, error } = await client

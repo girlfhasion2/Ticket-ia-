@@ -8,7 +8,8 @@ export type NotificationType =
   | 'payment_sent'
   | 'payment_confirmed'
   | 'payment_reopened'
-  | 'payment_reminder';
+  | 'payment_reminder'
+  | 'ticket_deleted';
 
 export interface AppNotification {
   id: string;

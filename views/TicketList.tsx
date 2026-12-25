@@ -4,6 +4,8 @@ import { Ticket, Category, TicketSortConfig, TicketStatus } from '../types';
 import CategoryManagerModal from '../components/CategoryManagerModal';
 import SortTicketsModal from '../components/SortTicketsModal';
 import SharedTicketsSection from '../components/SharedTicketsSection';
+import SwipeRow from '../components/SwipeRow';
+import { sharingService, buildInviteUrl, OwnedMember } from '../sharingService';
 import { shareTicket } from '../utils/ticketShare';
 import { formatMoney } from '../utils/format';
 import {
@@ -22,6 +24,9 @@ import {
   RotateCcw,
   Share2,
   Search,
+  Archive,
+  ArchiveRestore,
+  Link2,
   User,
   ShoppingBag,
 } from 'lucide-react';
@@ -218,6 +223,11 @@ const TicketList: React.FC<TicketListProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [sharedArchivedCount, setSharedArchivedCount] = useState(0);
+  // Tickets mios que he compartido: quien los tiene y como van sus pagos.
+  const [ownedShared, setOwnedShared] = useState<Record<string, OwnedMember[]>>({});
 
   const longPressTimerRef = useRef<number | null>(null);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -250,6 +260,17 @@ const TicketList: React.FC<TicketListProps> = ({
       } else {
         throw ticketsRes.reason;
       }
+
+      sharingService
+        .listOwnedSharedTickets()
+        .then((list) => {
+          const map: Record<string, OwnedMember[]> = {};
+          list.forEach((t) => {
+            map[t.ticketId] = t.members;
+          });
+          setOwnedShared(map);
+        })
+        .catch(() => setOwnedShared({}));
 
       if (categoriesRes.status === 'fulfilled') {
         setCategories(categoriesRes.value);
@@ -330,7 +351,11 @@ const TicketList: React.FC<TicketListProps> = ({
     );
   };
 
+  const archivedOwnCount = tickets.filter((t) => t.archived).length;
+  const archivedCount = archivedOwnCount + sharedArchivedCount;
+
   const filteredTickets = tickets.filter((t) => {
+    if (Boolean(t.archived) !== showArchived) return false;
     const matchesCategory =
       selectedCategoryIds.length === 0 ||
       (Boolean(t.categoryId) && selectedCategoryIds.includes(t.categoryId!));
@@ -437,6 +462,55 @@ const TicketList: React.FC<TicketListProps> = ({
     }
   };
 
+  const flashToast = (msg: string) => {
+    setShareToast(msg);
+    window.setTimeout(() => setShareToast(null), 2500);
+  };
+
+  const handleArchive = async (ids: string[], archived: boolean) => {
+    setSwipeOpenId(null);
+    setOpenMenuId(null);
+    setError(null);
+    try {
+      await db.tickets.setArchived(ids, archived);
+      const idSet = new Set(ids);
+      setTickets((prev) =>
+        prev.map((t) => (idSet.has(t.id) ? { ...t, archived: archived ? true : undefined } : t))
+      );
+      if (selectionMode) exitSelectionMode();
+      flashToast(
+        archived
+          ? ids.length === 1 ? 'Ticket archivado' : 'Tickets archivados'
+          : ids.length === 1 ? 'Ticket recuperado' : 'Tickets recuperados'
+      );
+    } catch (err: any) {
+      setError(err?.message || 'No se pudo archivar el ticket.');
+    }
+  };
+
+  const handleShareInvite = async (ticket: Ticket) => {
+    setOpenMenuId(null);
+    setSwipeOpenId(null);
+    try {
+      let token = await sharingService.getActiveInvite(ticket.id);
+      if (!token) token = await sharingService.createInvite(ticket.id);
+      const url = buildInviteUrl(token);
+      if (navigator.share) {
+        await navigator.share({
+          title: getMerchantDisplayName(ticket),
+          text: 'Te invito a repartir este ticket en Ticket-ia',
+          url,
+        });
+      } else {
+        await navigator.clipboard.writeText(url);
+        flashToast('Enlace de invitación copiado');
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return; // canceló el menú de compartir
+      setError(err?.message || 'No se pudo crear el enlace de invitación.');
+    }
+  };
+
   const handleShare = async (ticket: Ticket) => {
     setOpenMenuId(null);
     try {
@@ -517,6 +591,9 @@ const TicketList: React.FC<TicketListProps> = ({
     .filter((name): name is string => Boolean(name));
 
   const deleteCount = pendingDeleteIds?.length || 0;
+  const membersToDelete = (pendingDeleteIds || []).flatMap((id) => ownedShared[id] || []);
+  const sharedPeopleCount = new Set(membersToDelete.map((m) => m.userId)).size;
+  const confirmedPaymentsCount = membersToDelete.filter((m) => m.status === 'confirmed').length;
 
   const renderTicketCard = (ticket: Ticket, datePattern: string) => {
     const isSelected = selectedIds.includes(ticket.id);
@@ -525,7 +602,7 @@ const TicketList: React.FC<TicketListProps> = ({
     const visiblePills = matchedPills.slice(0, 3);
     const extraPillsCount = matchedPills.length - visiblePills.length;
 
-    return (
+    const card = (
       <div
         key={ticket.id}
         onPointerDown={(e) => handleCardPointerDown(e, ticket.id)}
@@ -608,6 +685,14 @@ const TicketList: React.FC<TicketListProps> = ({
                     onPointerDown={(e) => e.stopPropagation()}
                     className="absolute right-0 top-9 z-50 bg-white border border-gray-200 rounded-2xl shadow-xl min-w-[190px] py-2 overflow-hidden"
                   >
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); handleShareInvite(ticket); }}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-indigo-600 hover:bg-indigo-50 transition-colors"
+                    >
+                      <Link2 size={16} />
+                      Compartir enlace de invitación
+                    </button>
                     {ticket.status === 'repartido' && (
                       <button
                         type="button"
@@ -619,6 +704,14 @@ const TicketList: React.FC<TicketListProps> = ({
                       </button>
                     )}
                     <div className="border-t border-gray-100 my-1" />
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); handleArchive([ticket.id], !ticket.archived); }}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors"
+                    >
+                      {ticket.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+                      {ticket.archived ? 'Recuperar' : 'Archivar'}
+                    </button>
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); setOpenMenuId(null); handleSingleTrashClick(e, ticket.id); }}
@@ -661,10 +754,50 @@ const TicketList: React.FC<TicketListProps> = ({
         )}
       </div>
     );
+
+    if (selectionMode) return card;
+    return (
+      <SwipeRow
+        key={ticket.id}
+        open={swipeOpenId === ticket.id}
+        onOpenChange={(o) => {
+          setOpenMenuId(null);
+          setSwipeOpenId(o ? ticket.id : null);
+        }}
+        onDragStart={clearLongPressTimer}
+        actions={[
+          {
+            key: 'archive',
+            label: ticket.archived ? 'Recuperar' : 'Archivar',
+            icon: ticket.archived ? <ArchiveRestore size={18} /> : <Archive size={18} />,
+            className: 'bg-gray-600 text-white',
+            onClick: () => handleArchive([ticket.id], !ticket.archived),
+          },
+          {
+            key: 'delete',
+            label: 'Eliminar',
+            icon: <Trash2 size={18} />,
+            className: 'bg-red-600 text-white',
+            onClick: () => {
+              setSwipeOpenId(null);
+              setPendingDeleteIds([ticket.id]);
+            },
+          },
+        ]}
+      >
+        {card}
+      </SwipeRow>
+    );
   };
 
   return (
-    <div className="p-4 bg-gray-50 min-h-full" onClick={() => openMenuId && setOpenMenuId(null)}>
+    <div
+      className="p-4 bg-gray-50 min-h-full"
+      onClick={() => {
+        if (openMenuId) setOpenMenuId(null);
+        if (swipeOpenId) setSwipeOpenId(null);
+      }}
+    >
       <header className="mb-4 min-h-[52px] flex items-center justify-between gap-3">
         {selectionMode ? (
           <>
@@ -677,7 +810,7 @@ const TicketList: React.FC<TicketListProps> = ({
                     }`}
               </h1>
               <p className="text-xs text-gray-500 truncate">
-                Toca los tickets que quieras eliminar
+                Toca los tickets que quieras archivar o eliminar
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -797,7 +930,11 @@ const TicketList: React.FC<TicketListProps> = ({
       </header>
 
       {!selectionMode && !hasSearch && onOpenShared && (
-        <SharedTicketsSection onOpen={onOpenShared} />
+        <SharedTicketsSection
+          onOpen={onOpenShared}
+          showArchived={showArchived}
+          onArchivedCountChange={setSharedArchivedCount}
+        />
       )}
 
       {/* Fila horizontal de chips de categorías */}
@@ -814,9 +951,12 @@ const TicketList: React.FC<TicketListProps> = ({
 
           <button
             type="button"
-            onClick={() => setSelectedCategoryIds([])}
+            onClick={() => {
+              setSelectedCategoryIds([]);
+              setShowArchived(false);
+            }}
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-colors active-scale ${
-              selectedCategoryIds.length === 0
+              selectedCategoryIds.length === 0 && !showArchived
                 ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
                 : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-200 hover:text-indigo-600'
             }`}
@@ -841,6 +981,23 @@ const TicketList: React.FC<TicketListProps> = ({
               </button>
             );
           })}
+
+          {(archivedCount > 0 || showArchived) && (
+            <button
+              type="button"
+              aria-pressed={showArchived}
+              onClick={() => setShowArchived((v) => !v)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-colors active-scale flex items-center gap-1.5 ${
+                showArchived
+                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                  : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-200 hover:text-indigo-600'
+              }`}
+            >
+              <Archive size={13} />
+              Archivados
+              <span>{archivedCount}</span>
+            </button>
+          )}
         </div>
 
         {activeCategoryNames.length > 0 && (
@@ -905,6 +1062,20 @@ const TicketList: React.FC<TicketListProps> = ({
               Quitar búsqueda
             </button>
           </div>
+        ) : showArchived ? (
+          <div className="text-center py-16 bg-white rounded-2xl shadow-sm border border-dashed border-gray-300 px-4">
+            <Archive size={40} className="mx-auto text-gray-300 mb-3" />
+            <p className="text-gray-500 text-sm">
+              {archivedCount > 0 ? 'No hay tickets archivados con estos filtros.' : 'No tienes tickets archivados.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowArchived(false)}
+              className="mt-4 text-indigo-600 text-sm font-semibold underline"
+            >
+              Ver los tickets activos
+            </button>
+          </div>
         ) : selectedCategoryIds.length > 0 && tickets.length > 0 ? (
           <div className="text-center py-16 bg-white rounded-2xl shadow-sm border border-dashed border-gray-300 px-4">
             <Tag size={40} className="mx-auto text-gray-300 mb-3" />
@@ -952,7 +1123,7 @@ const TicketList: React.FC<TicketListProps> = ({
       {/* Barra inferior de acciones en modo selección */}
       {selectionMode && (
         <div className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-white border-t border-gray-200 px-5 py-4 flex items-center justify-between gap-4 z-[60] shadow-[0_-8px_24px_rgba(0,0,0,0.06)]">
-          <div className="text-sm font-bold text-gray-700">
+          <div className="text-sm font-bold text-gray-700 min-w-0 truncate">
             {selectedIds.length === 0
               ? '0 tickets seleccionados'
               : `${selectedIds.length} ${
@@ -962,8 +1133,17 @@ const TicketList: React.FC<TicketListProps> = ({
           <button
             type="button"
             disabled={selectedIds.length === 0 || isDeleting}
+            onClick={() => handleArchive([...selectedIds], !showArchived)}
+            className="px-3 py-3 rounded-2xl bg-white border border-gray-300 text-gray-700 text-xs font-black uppercase tracking-widest flex items-center gap-2 shrink-0 active-scale disabled:opacity-40 transition-colors"
+          >
+            {showArchived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+            {showArchived ? 'Recuperar' : 'Archivar'}
+          </button>
+          <button
+            type="button"
+            disabled={selectedIds.length === 0 || isDeleting}
             onClick={() => setPendingDeleteIds([...selectedIds])}
-            className="px-5 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-widest flex items-center gap-2 shadow-lg shadow-red-200 active-scale disabled:opacity-40 disabled:shadow-none transition-colors"
+            className="px-4 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-widest flex items-center gap-2 shrink-0 shadow-lg shadow-red-200 active-scale disabled:opacity-40 disabled:shadow-none transition-colors"
           >
             <Trash2 size={16} />
             Eliminar ({selectedIds.length})
@@ -993,8 +1173,36 @@ const TicketList: React.FC<TicketListProps> = ({
                   ¿Eliminar {deleteCount} {deleteCount === 1 ? 'ticket' : 'tickets'}? Esta
                   acción no se puede deshacer.
                 </p>
+                {sharedPeopleCount > 0 && (
+                  <p className="text-sm font-semibold text-red-700 leading-relaxed">
+                    {deleteCount === 1 ? 'Está compartido' : 'Hay tickets compartidos'} con{' '}
+                    {sharedPeopleCount} {sharedPeopleCount === 1 ? 'persona' : 'personas'}. Se
+                    borrará también para {sharedPeopleCount === 1 ? 'ella' : 'ellas'}, con los
+                    pagos registrados, y recibirán un aviso.
+                    {confirmedPaymentsCount > 0 &&
+                      ` Hay ${confirmedPaymentsCount} ${
+                        confirmedPaymentsCount === 1 ? 'pago confirmado' : 'pagos confirmados'
+                      } que se perderán.`}
+                  </p>
+                )}
               </div>
             </div>
+
+            {sharedPeopleCount > 0 && (
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  const ids = pendingDeleteIds;
+                  setPendingDeleteIds(null);
+                  handleArchive(ids, true);
+                }}
+                className="w-full py-3 px-4 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 active-scale disabled:opacity-50 transition-colors"
+              >
+                <Archive size={15} />
+                Archivar en su lugar
+              </button>
+            )}
 
             <div className="flex gap-3 pt-1">
               <button

@@ -32,6 +32,8 @@ export interface Category {
 export type TicketStatus = 'borrador' | 'repartido' | 'pagado';
 
 export interface Ticket {
+  /** El propietario lo ha archivado: sale de la lista principal pero conserva pagos y saldos. */
+  archived?: boolean;
   id: string;
   merchant: string;
   date: string;
