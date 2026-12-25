@@ -26,6 +26,8 @@ export interface Category {
   id: string;
   user_id?: string;
   name: string;
+  /** Clave del icono elegido (ver utils/categoryIcons). Sin valor: se sugiere por el nombre. */
+  icon?: string | null;
   created_at?: string;
 }
 

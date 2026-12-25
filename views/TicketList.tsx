@@ -6,6 +6,7 @@ import CategoryManagerModal from '../components/CategoryManagerModal';
 import SortTicketsModal from '../components/SortTicketsModal';
 import BottomSheet from '../components/BottomSheet';
 import PullToRefresh from '../components/PullToRefresh';
+import { CategoryIcon } from '../utils/categoryIcons';
 import { computeTicketTotals } from '../utils/ticketTotals';
 import SwipeRow from '../components/SwipeRow';
 import { sharingService, buildInviteUrl, OwnedMember, SharedTicket } from '../sharingService';
@@ -13,7 +14,6 @@ import { shareTicket } from '../utils/ticketShare';
 import { formatMoney } from '../utils/format';
 import {
   Calendar,
-  Store,
   Receipt,
   Trash2,
   AlertCircle,
@@ -701,6 +701,7 @@ const TicketList: React.FC<TicketListProps> = ({
   const categoryMap = new Map<string, string>(
     categories.map((cat) => [cat.id, cat.name])
   );
+  const categoryById = new Map<string, Category>(categories.map((cat) => [cat.id, cat]));
   const activeCategoryNames = selectedCategoryIds
     .map((id) => categoryMap.get(id))
     .filter((name): name is string => Boolean(name));
@@ -751,7 +752,10 @@ const TicketList: React.FC<TicketListProps> = ({
             )}
 
             <div className="w-12 h-12 bg-indigo-50 rounded-lg flex items-center justify-center text-indigo-600 shrink-0">
-              <Store size={24} />
+              <CategoryIcon
+                category={ticket.categoryId ? categoryById.get(ticket.categoryId) : null}
+                size={24}
+              />
             </div>
             <div className="min-w-0">
               <h3 className="font-semibold text-gray-900 truncate">
@@ -950,7 +954,10 @@ const TicketList: React.FC<TicketListProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <div className="w-12 h-12 bg-indigo-50 rounded-lg flex items-center justify-center text-indigo-600 shrink-0">
-              <Store size={24} />
+              <CategoryIcon
+                category={item.categoryId ? categoryById.get(item.categoryId) : null}
+                size={24}
+              />
             </div>
             <div className="min-w-0">
               <h3 className="font-semibold text-gray-900 truncate">

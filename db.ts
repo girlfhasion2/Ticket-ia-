@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseReady } from './src/lib/supabase';
 import { Ticket, Category, Person } from './types';
 
-const DEFAULT_CATEGORY_NAMES = ['Restaurante', 'Casa', 'Viaje', 'Evento'] as const;
+const DEFAULT_CATEGORY_NAMES = ['Restaurante', 'Casa', 'Supermercado'] as const;
 const seedingInFlight = new Map<string, Promise<Category[]>>();
 
 interface TicketRow {
@@ -262,7 +262,7 @@ class SupabaseCategoriesStore {
     const promise = (async () => {
       const { data: existing, error: fetchError } = await client
         .from('categories')
-        .select('id, user_id, name, created_at')
+        .select('*')
         .eq('user_id', userId)
         .order('created_at', { ascending: true });
 
@@ -283,7 +283,7 @@ class SupabaseCategoriesStore {
       const { data: inserted, error: insertError } = await client
         .from('categories')
         .insert(payload)
-        .select('id, user_id, name, created_at');
+        .select('*');
 
       if (insertError) {
         throw formatDbError('crear las categorías iniciales', insertError, 'categories');
@@ -303,7 +303,7 @@ class SupabaseCategoriesStore {
     const { client, userId } = await getReadyClientAndUserId();
     const { data, error } = await client
       .from('categories')
-      .select('id, user_id, name, created_at')
+      .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: true });
 
@@ -323,7 +323,7 @@ class SupabaseCategoriesStore {
     return categories;
   }
 
-  async add(name: string): Promise<Category> {
+  async add(name: string, icon?: string | null): Promise<Category> {
     const trimmed = name.trim();
     if (!trimmed) {
       throw new Error('El nombre de la categoría no puede estar vacío.');
@@ -335,8 +335,10 @@ class SupabaseCategoriesStore {
       .insert({
         user_id: userId,
         name: trimmed,
+        // Solo se envia si se eligio uno: asi funciona aunque la columna aun no exista.
+        ...(icon ? { icon } : {}),
       })
-      .select('id, user_id, name, created_at')
+      .select('*')
       .single<Category>();
 
     if (error || !data) {
@@ -351,7 +353,7 @@ class SupabaseCategoriesStore {
     return data;
   }
 
-  async update(id: string, name: string): Promise<Category> {
+  async update(id: string, name: string, icon?: string | null): Promise<Category> {
     const trimmed = name.trim();
     if (!trimmed) {
       throw new Error('El nombre de la categoría no puede estar vacío.');
@@ -360,10 +362,10 @@ class SupabaseCategoriesStore {
     const { client, userId } = await getReadyClientAndUserId();
     const { data, error } = await client
       .from('categories')
-      .update({ name: trimmed })
+      .update({ name: trimmed, ...(icon !== undefined ? { icon } : {}) })
       .eq('id', id)
       .eq('user_id', userId)
-      .select('id, user_id, name, created_at')
+      .select('*')
       .single<Category>();
 
     if (error || !data) {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Category } from '../types';
 import { db } from '../db';
+import { CATEGORY_ICONS, CategoryIcon, resolveCategoryIconKey, suggestIconKey } from '../utils/categoryIcons';
 import {
   Tag,
   Plus,
@@ -28,6 +29,8 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [nameInput, setNameInput] = useState('');
+  // Icono elegido a mano. null = el automatico (sugerido por el nombre).
+  const [iconChoice, setIconChoice] = useState<string | null>(null);
   const [confirmDeleteCategory, setConfirmDeleteCategory] = useState<Category | null>(
     null
   );
@@ -40,6 +43,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
       setFormMode(null);
       setEditingCategory(null);
       setNameInput('');
+      setIconChoice(null);
       setConfirmDeleteCategory(null);
       setError(null);
     }
@@ -51,6 +55,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
     setError(null);
     setEditingCategory(null);
     setNameInput('');
+    setIconChoice(null);
     setFormMode('create');
   };
 
@@ -58,6 +63,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
     setError(null);
     setEditingCategory(category);
     setNameInput(category.name);
+    setIconChoice(category.icon ?? null);
     setFormMode('edit');
   };
 
@@ -93,10 +99,16 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
     setError(null);
     try {
       if (formMode === 'create') {
-        const created = await db.categories.add(trimmed);
+        const created = await db.categories.add(trimmed, iconChoice);
         onCategoriesUpdated([...categories, created]);
       } else if (formMode === 'edit' && editingCategory) {
-        const updated = await db.categories.update(editingCategory.id, trimmed);
+        // Solo se toca el icono si la persona eligio uno distinto al que ya tenia.
+        const iconChanged = iconChoice !== (editingCategory.icon ?? null);
+        const updated = await db.categories.update(
+          editingCategory.id,
+          trimmed,
+          iconChanged ? iconChoice : undefined
+        );
         onCategoriesUpdated(
           categories.map((c) => (c.id === updated.id ? updated : c))
         );
@@ -186,8 +198,11 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                     key={cat.id}
                     className="flex items-center justify-between gap-3 p-3.5 bg-gray-50 rounded-2xl border border-gray-100"
                   >
-                    <span className="font-bold text-sm text-gray-900 truncate pl-1">
-                      {cat.name}
+                    <span className="flex items-center gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <CategoryIcon category={cat} size={18} />
+                      </span>
+                      <span className="font-bold text-sm text-gray-900 truncate">{cat.name}</span>
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
@@ -269,6 +284,47 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                   onChange={(e) => setNameInput(e.target.value)}
                   className="w-full bg-gray-50 rounded-xl px-4 py-3 text-sm font-bold text-gray-900 border border-gray-200 focus:border-indigo-500 focus:bg-white focus:outline-none transition-colors"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest block px-1">
+                  Icono
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Icono de la categoría"
+                  className="grid grid-cols-6 gap-2 max-h-48 overflow-y-auto overscroll-contain p-0.5"
+                >
+                  {CATEGORY_ICONS.map(({ key, label }) => {
+                    const shown = iconChoice ?? resolveCategoryIconKey({ name: nameInput, icon: null });
+                    const selected = shown === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={label}
+                        title={label}
+                        onClick={() => setIconChoice(key)}
+                        className={`aspect-square min-h-[44px] rounded-xl border flex items-center justify-center transition-colors active-scale ${
+                          selected
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
+                            : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300 hover:text-indigo-600'
+                        }`}
+                      >
+                        <CategoryIcon iconKey={key} size={20} />
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-gray-500 px-1">
+                  {iconChoice
+                    ? 'Icono elegido por ti.'
+                    : suggestIconKey(nameInput)
+                    ? 'Sugerido por el nombre. Toca otro para cambiarlo.'
+                    : 'Elige el que mejor represente la categoría.'}
+                </p>
               </div>
 
               {error && (
