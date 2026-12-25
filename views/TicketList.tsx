@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { db } from '../db';
 import { Ticket, Category, TicketSortConfig, TicketStatus } from '../types';
 import CategoryManagerModal from '../components/CategoryManagerModal';
@@ -222,6 +223,19 @@ const TicketList: React.FC<TicketListProps> = ({
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  // El menu se pinta fuera de la fila (portal) para que SwipeRow no lo recorte.
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const close = () => setOpenMenuId(null);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [openMenuId]);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -674,16 +688,31 @@ const TicketList: React.FC<TicketListProps> = ({
                   onClick={(e) => {
                     e.stopPropagation();
                     clearLongPressTimer();
-                    setOpenMenuId(openMenuId === ticket.id ? null : ticket.id);
+                    if (openMenuId === ticket.id) {
+                      setOpenMenuId(null);
+                      return;
+                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const right = Math.max(8, window.innerWidth - rect.right);
+                    // Si no cabe debajo, se abre hacia arriba.
+                    const opensUp = window.innerHeight - rect.bottom < 260 && rect.top > 260;
+                    setMenuPos(
+                      opensUp
+                        ? { bottom: window.innerHeight - rect.top + 4, right }
+                        : { top: rect.bottom + 4, right }
+                    );
+                    setOpenMenuId(ticket.id);
                   }}
                   className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg active-scale transition-colors"
                 >
                   <MoreVertical size={18} />
                 </button>
-                {openMenuId === ticket.id && (
+                {openMenuId === ticket.id && menuPos && createPortal(
                   <div
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="absolute right-0 top-9 z-50 bg-white border border-gray-200 rounded-2xl shadow-xl min-w-[190px] py-2 overflow-hidden"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ position: 'fixed', top: menuPos.top, bottom: menuPos.bottom, right: menuPos.right }}
+                    className="z-[150] bg-white border border-gray-200 rounded-2xl shadow-xl min-w-[190px] max-w-[calc(100vw-16px)] py-2 overflow-hidden"
                   >
                     <button
                       type="button"
@@ -720,7 +749,8 @@ const TicketList: React.FC<TicketListProps> = ({
                       <Trash2 size={16} />
                       Eliminar
                     </button>
-                  </div>
+                  </div>,
+                  document.body
                 )}
               </div>
             )}
