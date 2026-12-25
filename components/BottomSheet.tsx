@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 interface BottomSheetProps {
   onClose: () => void;
@@ -45,11 +46,13 @@ const BottomSheet: React.FC<BottomSheetProps> = ({ onClose, ariaLabel, header, f
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  return (
+  // Se dibuja directamente en <body>: así ningún contenedor con transformaciones, scroll o animaciones
+  // de la pantalla de detrás puede descolocarla ni recortarla.
+  const sheet = (
     <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <div
         className="absolute left-0 right-0 flex items-end justify-center pointer-events-none"
-        style={{ top: box?.top ?? 0, height: box ? box.height : '100%' }}
+        style={{ top: box?.top ?? 0, height: box ? box.height : '100dvh' }}
       >
         <div
           role="dialog"
@@ -75,6 +78,8 @@ const BottomSheet: React.FC<BottomSheetProps> = ({ onClose, ariaLabel, header, f
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(sheet, document.body) : sheet;
 };
 
 export default BottomSheet;
