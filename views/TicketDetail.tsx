@@ -7,7 +7,7 @@ import {
   ArrowLeft, ArrowRight, Camera, Images, Trash2, Plus, Users,
   AlertCircle, Info, CheckCircle2, RefreshCw, UserPlus, X, Undo2, ArchiveX,
   Maximize2, Sparkles, MessageCircle, CreditCard, RotateCcw, Check, Download,
-  ChevronDown, UserRound, Wallet, Search, Clock, Circle, User, Pencil, Minus, LogOut
+  ChevronDown, UserRound, Wallet, Search, Clock, Circle, User, Pencil, Minus, LogOut, ChevronUp
 } from 'lucide-react';
 import LiveCameraModal from '../components/LiveCameraModal';
 import TicketSharePanel from '../components/TicketSharePanel';
@@ -222,6 +222,35 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   // Hoja de edición de un reparto compartido (modo persona).
   const [editGroup, setEditGroup] = useState<{ lineId: string; asgnId: string } | null>(null);
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
+  // Productos contraídos en la vista Por persona: se recuerda por ticket y por persona.
+  const [collapsedMap, setCollapsedMap] = useState<Record<string, string[]>>({});
+  const collapsedKey = ticket ? `ticketia:split-collapsed:${ticket.id}` : null;
+  useEffect(() => {
+    if (!collapsedKey) return;
+    try {
+      const raw = localStorage.getItem(collapsedKey);
+      setCollapsedMap(raw ? JSON.parse(raw) : {});
+    } catch {
+      setCollapsedMap({});
+    }
+  }, [collapsedKey]);
+  const toggleCollapsedLine = (personId: string, lineId: string) => {
+    setCollapsedMap(prev => {
+      const current = prev[personId] ?? [];
+      const next = {
+        ...prev,
+        [personId]: current.includes(lineId)
+          ? current.filter(id => id !== lineId)
+          : [...current, lineId],
+      };
+      try {
+        if (collapsedKey) localStorage.setItem(collapsedKey, JSON.stringify(next));
+      } catch {
+        /* sin almacenamiento: el estado solo dura mientras la pantalla está abierta */
+      }
+      return next;
+    });
+  };
   const [retainedLineIds, setRetainedLineIds] = useState<string[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -2087,6 +2116,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                          const canRemoveWholeUnit = wholeUnits > 0.001;
                          const canShare = joinableGroupsCount > 0 || remainingToGroup > 0.001;
                          const personName = labelOf(activePerson);
+                         const isCollapsed = (collapsedMap[activePerson.id] ?? []).includes(line.id);
 
                          return (
                            <div
@@ -2094,12 +2124,16 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                              className="bg-white border border-gray-100 rounded-3xl shadow-sm overflow-hidden transition-all"
                            >
                              {/* Cabecera: producto, unidades x precio y, debajo, la parte de la persona */}
-                             <div
-                               className={`text-white transition-colors duration-500 ${
+                             <button
+                               type="button"
+                               aria-expanded={!isCollapsed}
+                               aria-label={`${isCollapsed ? 'Desplegar' : 'Contraer'} ${line.description}`}
+                               onClick={() => toggleCollapsedLine(activePerson.id, line.id)}
+                               className={`block w-full text-left text-white transition-colors duration-500 ${
                                  isFullyAssigned ? 'bg-green-600' : 'bg-indigo-900'
                                }`}
                              >
-                               <div className="px-4 pt-4 pb-3 flex justify-between items-center gap-3">
+                               <div className="pl-4 pr-2 pt-2.5 pb-2 flex justify-between items-center gap-2">
                                  <div className="min-w-0 flex-1">
                                    <h4 className="font-black text-xs uppercase truncate">
                                      {line.description}
@@ -2119,6 +2153,9 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                      `${pendingUnits} PEND.`
                                    )}
                                  </div>
+                                 <span className="w-11 h-11 flex items-center justify-center shrink-0" aria-hidden="true">
+                                   {isCollapsed ? <ChevronDown size={22} strokeWidth={2.4} /> : <ChevronUp size={22} strokeWidth={2.4} />}
+                                 </span>
                                </div>
                                <div
                                  className={`px-4 py-2.5 flex items-center justify-between gap-3 transition-colors duration-500 ${
@@ -2141,8 +2178,10 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                    {formatMoney(personLineAmount)}
                                  </span>
                                </div>
-                             </div>
+                             </button>
 
+                             {!isCollapsed && (
+                             <>
                              {/* Bloque 1: unidades enteras, solo para esta persona */}
                              <div className="flex items-center justify-between gap-2 pl-4 pr-2.5 py-2 border-l-4 border-indigo-600 bg-white">
                                <div className="flex items-center gap-2.5 min-w-0 text-indigo-700">
@@ -2270,6 +2309,8 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                  )
                                )}
                              </div>
+                             </>
+                             )}
                            </div>
                          );
                        })}
