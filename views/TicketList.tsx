@@ -962,7 +962,25 @@ const TicketList: React.FC<TicketListProps> = ({
                   {formatMoney(ticket.totalAmount)}
                 </span>
               )}
-              {getStatusBadge(ticket.status)}
+              {mine !== undefined && mine > 0.004 ? (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                    item.myPaymentStatus === 'confirmed'
+                      ? 'bg-green-100 text-green-700'
+                      : item.myPaymentStatus === 'sent'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-red-100 text-red-700'
+                  }`}
+                >
+                  {item.myPaymentStatus === 'confirmed'
+                    ? 'Pagado'
+                    : item.myPaymentStatus === 'sent'
+                    ? 'Por confirmar'
+                    : 'Sin pagar'}
+                </span>
+              ) : (
+                getStatusBadge(ticket.status)
+              )}
             </div>
             <ChevronRight size={16} className="text-gray-400" aria-hidden="true" />
           </div>
