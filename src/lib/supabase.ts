@@ -6,16 +6,10 @@ let supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
 
 export let isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
-/**
- * ¿La URL viene de un enlace de recuperacion de contrasena?
- * Solo cuenta type=recovery: el inicio de sesion con Google tambien vuelve con
- * access_token en la URL y no debe abrir la pantalla de nueva contrasena.
- */
-export function isRecoveryHash(hash: string): boolean {
-  return hash.includes('type=recovery');
-}
-
-let recoveryDetected = typeof window !== 'undefined' && isRecoveryHash(window.location.hash);
+let recoveryDetected =
+  typeof window !== 'undefined' &&
+  (window.location.hash.includes('type=recovery') ||
+    window.location.hash.includes('access_token'));
 
 export function wasRecoveryDetected(): boolean {
   return recoveryDetected;
