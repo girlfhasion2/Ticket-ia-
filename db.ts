@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseReady } from './src/lib/supabase';
-import { Ticket, Category } from './types';
+import { Ticket, Category, Person } from './types';
 
 const DEFAULT_CATEGORY_NAMES = ['Restaurante', 'Casa', 'Viaje', 'Evento'] as const;
 const seedingInFlight = new Map<string, Promise<Category[]>>();
@@ -87,6 +87,27 @@ async function fetchUserTickets(): Promise<Ticket[]> {
 }
 
 class SupabaseTicketsStore {
+  /**
+   * Solo la lista de participantes guardada en el servidor (sin imagen ni lineas).
+   * Devuelve null si el ticket aun no existe o no se pudo leer.
+   */
+  async getParticipants(id: string): Promise<Person[] | null> {
+    try {
+      const { client, userId } = await getReadyClientAndUserId();
+      const { data, error } = await client
+        .from('tickets')
+        .select('participants:data->participants')
+        .eq('id', id)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error || !data) return null;
+      const list = (data as { participants?: unknown }).participants;
+      return Array.isArray(list) ? (list as Person[]) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async get(id: string): Promise<Ticket | undefined> {
     const { client, userId } = await getReadyClientAndUserId();
     const { data, error } = await client

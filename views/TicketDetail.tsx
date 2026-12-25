@@ -193,6 +193,9 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   const personPickerRef = useRef<HTMLDivElement>(null);
   const isPersistedRef = useRef<boolean>(!initialTicket);
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
+  // Ids de participantes que esta pantalla ya conoce. Sirve para distinguir a quien el
+  // propietario ha quitado (esta aqui y ya no) de quien se ha unido mientras tanto (no esta aqui).
+  const knownParticipantIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setRetainedLineIds([]);
@@ -222,6 +225,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
   useEffect(() => {
     if (initialTicket && initialTicket.id === ticketId) {
       isPersistedRef.current = false;
+      knownParticipantIdsRef.current = new Set(initialTicket.participants.map((p) => p.id));
       setTicket({
         ...initialTicket,
         discardedLines: initialTicket.discardedLines || [],
@@ -234,6 +238,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
       const t = await db.tickets.get(ticketId);
       if (t) {
         if (!t.discardedLines) t.discardedLines = [];
+        knownParticipantIdsRef.current = new Set(t.participants.map((p) => p.id));
         setTicket(t);
       } else {
         onBack();
@@ -304,10 +309,34 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
       return Promise.resolve();
     }
     isPersistedRef.current = true;
+    ticketToSave.participants.forEach((p) => knownParticipantIdsRef.current.add(p.id));
     const nextSave = pendingSaveRef.current
       .catch(() => {})
       .then(async () => {
-        await db.tickets.put(ticketToSave);
+        // Si alguien se ha unido al ticket mientras estaba abierto, no lo borramos al guardar.
+        let toSave = ticketToSave;
+        const serverPeople = await db.tickets.getParticipants(ticketToSave.id);
+        if (serverPeople) {
+          const have = new Set(toSave.participants.map((p) => p.id));
+          const joined = serverPeople.filter(
+            (p) => !have.has(p.id) && !knownParticipantIdsRef.current.has(p.id)
+          );
+          if (joined.length > 0) {
+            toSave = { ...toSave, participants: [...toSave.participants, ...joined] };
+            setTicket((cur) =>
+              cur
+                ? {
+                    ...cur,
+                    participants: [
+                      ...cur.participants,
+                      ...joined.filter((j) => !cur.participants.some((p) => p.id === j.id)),
+                    ],
+                  }
+                : cur
+            );
+          }
+        }
+        await db.tickets.put(toSave);
       });
     pendingSaveRef.current = nextSave;
     return nextSave;
