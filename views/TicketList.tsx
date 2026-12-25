@@ -746,12 +746,12 @@ const TicketList: React.FC<TicketListProps> = ({
                   </span>
                 )}
               </div>
-              {(ownedShared[ticket.id]?.length ?? 0) > 0 && (
+              {ticket.participants.length > 0 && (
                 <div className="mt-1">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-semibold">
                     <Users size={11} />
-                    {ownedShared[ticket.id].length}{' '}
-                    {ownedShared[ticket.id].length === 1 ? 'persona' : 'personas'}
+                    {ticket.participants.length}{' '}
+                    {ticket.participants.length === 1 ? 'persona' : 'personas'}
                   </span>
                 </div>
               )}
