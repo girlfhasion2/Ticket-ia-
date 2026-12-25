@@ -2120,9 +2120,17 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                    )}
                                  </div>
                                </div>
-                               <div className="px-4 py-2.5 bg-white/15 flex items-center justify-between gap-3">
+                               <div
+                                 className={`px-4 py-2.5 flex items-center justify-between gap-3 transition-colors duration-500 ${
+                                   isFullyAssigned ? 'bg-green-100 text-green-950' : 'bg-indigo-100 text-indigo-950'
+                                 }`}
+                               >
                                  <div className="min-w-0 flex-1">
-                                   <span className="block text-[10px] font-black uppercase tracking-widest opacity-80 truncate">
+                                   <span
+                                     className={`block text-[10px] font-black uppercase tracking-widest truncate ${
+                                       isFullyAssigned ? 'text-green-800' : 'text-indigo-800'
+                                     }`}
+                                   >
                                      Parte de {personName}
                                    </span>
                                    <span className="block text-sm font-bold tabular-nums break-words">
