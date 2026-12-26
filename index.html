@@ -16,6 +16,15 @@
             } catch (e) {}
         })();
     </script>
+    <script>
+        /* Detecta si la app está abierta desde el icono (pantalla completa) o dentro del navegador. */
+        (function () {
+            try {
+                var standalone = (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches)) || window.navigator.standalone === true;
+                if (standalone) document.documentElement.classList.add('standalone');
+            } catch (e) {}
+        })();
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -31,6 +40,10 @@
         .h-app { height: 100vh; height: 100dvh; }
         /* Margen de seguridad de iPhone (muesca arriba y barra de inicio abajo). */
         .pt-safe { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        /* Margen bajo la barra inferior. En el navegador, env() ya refleja si su barra está o no a la vista. */
+        :root { --nav-pb: max(0.25rem, calc(env(safe-area-inset-bottom) - 1rem)); }
+        /* En pantalla completa no hay barras del navegador: solo se deja sitio al indicador de inicio. */
+        html.standalone { --nav-pb: max(0.25rem, calc(env(safe-area-inset-bottom) - 1.25rem)); }
         html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         html, body { overscroll-behavior-y: none; }
         /* Al abrir la app desde el icono de iOS (pantalla completa) la hora queda sobre una franja del color de la app. */
