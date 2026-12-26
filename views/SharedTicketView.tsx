@@ -3,7 +3,7 @@ import PullToRefresh from '../components/PullToRefresh';
 import { db } from '../db';
 import { Assignment, Category } from '../types';
 import MyShareEditor from '../components/MyShareEditor';
-import { ChevronLeft, ChevronDown, Lock, RefreshCw, AlertCircle, LogOut } from 'lucide-react';
+import { Check, ChevronLeft, ChevronDown, Lock, RefreshCw, AlertCircle, LogOut } from 'lucide-react';
 import { sharingService, SharedTicket } from '../sharingService';
 import { friendsService } from '../friendsService';
 import { formatMoney } from '../utils/format';
@@ -23,6 +23,8 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   const [openId, setOpenId] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [tab, setTab] = useState<'ticket' | 'items' | 'people' | 'split' | 'summary'>('ticket');
+  const [assigning, setAssigning] = useState(false);
   const labelOf = useParticipantLabels(ticketId, shared?.ticket.participants ?? []);
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -163,6 +165,84 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   const nameById = new Map(ticket.participants.map((p) => [p.id, labelOf(p)]));
   const myName = myParticipantId ? nameById.get(myParticipantId) : undefined;
   const myTotal = myParticipantId ? totals[myParticipantId] : undefined;
+  const payerName = ticket.paidById ? nameById.get(ticket.paidById) : undefined;
+  const canEditMine = ticket.status !== 'pagado' && shared.myPaymentStatus === 'pending';
+  const pendingCount = pending.length;
+
+  const assignToMe = async (lineId: string, units: number) => {
+    if (!myParticipantId || assigning) return;
+    const line = ticket.lines.find((l) => l.id === lineId);
+    if (!line) return;
+    const solo = line.assignments.find((a) => a.personIds.length === 1 && a.personIds[0] === myParticipantId);
+    const next: Assignment = solo
+      ? { ...solo, units: solo.units + units }
+      : { id: crypto.randomUUID(), units, personIds: [myParticipantId] };
+    setAssigning(true);
+    try {
+      await editMine(lineId, [next], []);
+    } catch (e: any) {
+      setError(e?.message || 'No se pudo asignar.');
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const steps = [
+    { id: 'ticket' as const, num: 1, label: 'Ticket', isDone: true },
+    { id: 'items' as const, num: 2, label: 'Productos', isDone: ticket.lines.length > 0 },
+    { id: 'people' as const, num: 3, label: 'Personas', isDone: ticket.participants.length > 0 },
+    { id: 'split' as const, num: 4, label: 'Reparto', isDone: ticket.lines.length > 0 && pendingCount === 0 },
+    { id: 'summary' as const, num: 5, label: 'Cuentas', isDone: false },
+  ];
+
+  const nav = (
+    <nav aria-label="Pasos del ticket" className="flex items-stretch border-b border-gray-100 bg-white px-2 shadow-sm">
+      {steps.map((step, idx) => {
+        const isActive = tab === step.id;
+        const prevDone = idx > 0 && steps[idx - 1].isDone;
+        return (
+          <button
+            key={step.id}
+            type="button"
+            onClick={() => setTab(step.id)}
+            aria-current={isActive ? 'step' : undefined}
+            className="relative flex-1 min-w-0 min-h-[58px] py-2 px-0.5 flex flex-col items-center justify-center focus:outline-none active-scale"
+          >
+            {idx > 0 && (
+              <span aria-hidden="true" className={`absolute top-[22px] left-0 right-1/2 h-[2px] ${prevDone ? 'bg-indigo-600' : 'bg-gray-200'}`} />
+            )}
+            {idx < steps.length - 1 && (
+              <span aria-hidden="true" className={`absolute top-[22px] left-1/2 right-0 h-[2px] ${step.isDone ? 'bg-indigo-600' : 'bg-gray-200'}`} />
+            )}
+            <span className="relative z-10 inline-flex items-center justify-center">
+              <span
+                className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center tabular-nums ${
+                  isActive
+                    ? 'bg-white border-2 border-indigo-600 text-indigo-600 shadow-sm'
+                    : step.isDone
+                    ? 'bg-indigo-600 border-2 border-indigo-600 text-white'
+                    : 'bg-gray-200 border-2 border-gray-200 text-gray-600'
+                }`}
+              >
+                {isActive ? step.num : step.isDone ? <Check size={14} strokeWidth={3.5} /> : step.num}
+              </span>
+              {step.id === 'split' && pendingCount > 0 && (
+                <span
+                  aria-label={`${pendingCount} productos pendientes`}
+                  className="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] rounded-full bg-amber-400 text-amber-950 text-[10px] font-black leading-none inline-flex items-center justify-center tabular-nums border border-white"
+                >
+                  {pendingCount}
+                </span>
+              )}
+            </span>
+            <span className={`mt-1 text-[10px] font-black uppercase tracking-wide truncate max-w-full ${isActive ? 'text-indigo-600' : 'text-gray-500'}`}>
+              {step.label}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
 
   return (
     <PullToRefresh
@@ -172,13 +252,32 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
       }}
     >
     <div className="bg-gray-50 min-h-full">
-      {header}
+      <div className="sticky top-0 z-20">
+        {header}
+        {nav}
+      </div>
       <div className="p-4 space-y-4 pb-24">
-        <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-2xl px-3 py-2.5 text-[11px] font-bold">
-          <Lock size={14} className="shrink-0" />
-          Puedes cambiar tu parte. El resto del reparto solo lo edita quien creó el ticket.
-        </div>
 
+        {error && (
+          <div role="alert" className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-3 text-xs font-bold">
+            {error}
+          </div>
+        )}
+
+        {tab === 'ticket' && (
+          <>
+            {ticket.imageBase64 && (
+              <img src={ticket.imageBase64} alt="Foto del ticket" className="w-full rounded-2xl border border-gray-100" />
+            )}
+            <div className="bg-white border border-gray-100 rounded-2xl p-4 space-y-2">
+              <div className="flex justify-between gap-3 text-sm"><span className="font-bold text-gray-500">Comercio</span><span className="font-black text-gray-900 text-right truncate">{ticket.merchant || 'Sin nombre'}</span></div>
+              <div className="flex justify-between gap-3 text-sm"><span className="font-bold text-gray-500">Fecha</span><span className="font-black text-gray-900">{ticket.date}</span></div>
+              <div className="flex justify-between gap-3 text-sm"><span className="font-bold text-gray-500">Total</span><span className="font-black text-gray-900 tabular-nums">{formatMoney(ticket.totalAmount)}</span></div>
+              <div className="flex justify-between gap-3 text-sm"><span className="font-bold text-gray-500">Creado por</span><span className="font-black text-gray-900 truncate">{shared.ownerName}</span></div>
+              {payerName && (
+                <div className="flex justify-between gap-3 text-sm"><span className="font-bold text-gray-500">Pagó</span><span className="font-black text-gray-900 truncate">{payerName}</span></div>
+              )}
+            </div>
         <div className="bg-white border border-gray-100 rounded-2xl px-4 py-3">
           <label
             htmlFor="shared-ticket-category"
@@ -209,12 +308,92 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
           <p className="text-[11px] text-gray-500 mt-1.5">Solo la ves tú. No cambia la de quien creó el ticket.</p>
         </div>
 
-        {error && (
-          <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-3 text-xs font-bold">
-            {error}
+            <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-100 text-indigo-800 rounded-2xl px-3 py-2.5 text-[11px] font-bold">
+              <Lock size={14} className="shrink-0" />
+              Los datos del ticket solo los edita quien lo creó. Tú cambias tu reparto en el paso 4.
+            </div>
+        <button
+          onClick={leave}
+          disabled={leaving}
+          className="w-full flex items-center justify-center gap-1.5 border border-gray-200 bg-white text-gray-600 text-[11px] font-black uppercase tracking-widest rounded-xl py-3"
+        >
+          <LogOut size={14} /> Salir del ticket
+        </button>
+          </>
+        )}
+
+        {tab === 'items' && (
+          <>
+            <div className="flex items-center justify-between bg-white border border-gray-100 rounded-2xl p-4">
+              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                Total · {ticket.lines.length} {ticket.lines.length === 1 ? 'producto' : 'productos'}
+              </span>
+              <span className="text-lg font-black text-gray-900 tabular-nums">{formatMoney(ticket.totalAmount)}</span>
+            </div>
+            <div className="space-y-2">
+              {ticket.lines.map((line) => (
+                <div key={line.id} className="bg-white border border-gray-100 rounded-2xl p-3 flex justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-gray-900 truncate">{line.description}</div>
+                    <div className="text-[11px] font-bold text-gray-500 tabular-nums">
+                      {line.quantity} {line.quantity === 1 ? 'ud' : 'uds'} × {formatMoney(line.unitPrice)}
+                    </div>
+                  </div>
+                  <div className="text-sm font-black text-gray-900 shrink-0 tabular-nums">{formatMoney(line.total)}</div>
+                </div>
+              ))}
+              {ticket.lines.length === 0 && (
+                <div className="text-center py-10 text-gray-500 font-bold text-sm">Todavía no hay productos</div>
+              )}
+            </div>
+          </>
+        )}
+
+        {tab === 'people' && (
+          <div className="space-y-2">
+            {ticket.participants.map((p) => {
+              const isMe = p.id === myParticipantId;
+              return (
+                <div key={p.id} className={`bg-white rounded-2xl border p-3 flex items-center gap-2 ${isMe ? 'border-indigo-300' : 'border-gray-100'}`}>
+                  <span className="flex-1 min-w-0 text-sm font-black text-gray-900 truncate">{labelOf(p)}</span>
+                  {ticket.paidById === p.id && (
+                    <span className="text-[9px] font-black uppercase tracking-widest bg-green-100 text-green-800 rounded-full px-2 py-0.5">Pagó</span>
+                  )}
+                  {isMe && (
+                    <span className="text-[9px] font-black uppercase tracking-widest bg-indigo-100 text-indigo-700 rounded-full px-2 py-0.5">Tú</span>
+                  )}
+                </div>
+              );
+            })}
+            <p className="text-[11px] text-gray-500 px-1 pt-1">La lista de personas solo la edita quien creó el ticket.</p>
           </div>
         )}
 
+        {tab === 'split' && (
+          <>
+        {myParticipantId && (
+          <MyShareEditor
+            ticket={ticket}
+            myPid={myParticipantId}
+            labelOf={labelOf}
+            protectedIds={new Set(ticket.participants.filter((p) => p.userId).map((p) => p.id))}
+            canEdit={canEditMine}
+            lockReason={
+              ticket.status === 'pagado'
+                ? 'Este ticket ya está saldado: no se puede cambiar el reparto.'
+                : shared.myPaymentStatus !== 'pending'
+                ? 'Ya has marcado tu pago como enviado. Pulsa «Deshacer» en tu pago para volver a editar tu parte.'
+                : undefined
+            }
+            onEdit={editMine}
+          />
+        )}
+
+          </>
+        )}
+
+        {tab === 'summary' && (
+          <>
         {myParticipantId && myTotal !== undefined ? (
           <div className="bg-indigo-600 text-white rounded-3xl p-5">
             <div className="text-[10px] font-black uppercase tracking-widest opacity-80">
@@ -242,24 +421,36 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
           </div>
         )}
 
-        {myParticipantId && (
-          <MyShareEditor
-            ticket={ticket}
-            myPid={myParticipantId}
-            labelOf={labelOf}
-            protectedIds={new Set(ticket.participants.filter((p) => p.userId).map((p) => p.id))}
-            canEdit={ticket.status !== 'pagado' && shared.myPaymentStatus === 'pending'}
-            lockReason={
-              ticket.status === 'pagado'
-                ? 'Este ticket ya está saldado: no se puede cambiar el reparto.'
-                : shared.myPaymentStatus !== 'pending'
-                ? 'Ya has marcado tu pago como enviado. Pulsa «Deshacer» en tu pago para volver a editar tu parte.'
-                : undefined
-            }
-            onEdit={editMine}
-          />
-        )}
 
+            {myParticipantId && pending.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
+                <div className="text-[10px] font-black text-amber-800 uppercase tracking-widest">Faltan por asignar</div>
+                {pending.map((x) => {
+                  const line = ticket.lines.find((l) => l.id === x.lineId);
+                  if (!line) return null;
+                  const give = Math.min(1, x.units);
+                  return (
+                    <div key={x.lineId} className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-black text-gray-900 truncate">{line.description}</div>
+                        <div className="text-[11px] font-bold text-amber-800 tabular-nums">
+                          Sin asignar: {Number(x.units.toFixed(2))} {x.units === 1 ? 'ud' : 'uds'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canEditMine || assigning}
+                        onClick={() => assignToMe(line.id, give)}
+                        className="min-h-[44px] px-3 rounded-xl bg-indigo-600 text-white text-[11px] font-black active-scale shrink-0 disabled:opacity-40"
+                      >
+                        Asignarme {Number(give.toFixed(2))} ud
+                      </button>
+                    </div>
+                  );
+                })}
+                <p className="text-[11px] text-amber-900">Solo puedes asignarte unidades a ti. Para repartirlas con otros usa el paso 4.</p>
+              </div>
+            )}
         {myParticipantId && myTotal !== undefined && myTotal > 0.005 && (
           <div className="bg-white border border-gray-100 rounded-2xl p-4 space-y-3">
             <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
@@ -359,46 +550,6 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
           </div>
         </div>
 
-        <div>
-          <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
-            Productos
-          </div>
-          <div className="space-y-2">
-            {ticket.lines.map((line) => {
-              const groups = line.assignments.filter((a) => a.personIds.length > 0 && a.units > 0);
-              const left = pending.find((x) => x.lineId === line.id);
-              return (
-                <div key={line.id} className="bg-white border border-gray-100 rounded-2xl p-3">
-                  <div className="flex justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-black text-gray-900 truncate">{line.description}</div>
-                      <div className="text-[11px] font-bold text-gray-500">
-                        {line.quantity} {line.quantity === 1 ? 'ud' : 'uds'} × {formatMoney(line.unitPrice)}
-                      </div>
-                    </div>
-                    <div className="text-sm font-black text-gray-900 shrink-0">
-                      {formatMoney(line.total)}
-                    </div>
-                  </div>
-                  <div className="mt-2 space-y-0.5">
-                    {groups.map((g) => (
-                      <div key={g.id} className="text-[11px] font-bold text-gray-600">
-                        {g.units} {g.units === 1 ? 'ud' : 'uds'}:{' '}
-                        {g.personIds.map((id) => nameById.get(id) || '?').join(', ')}
-                      </div>
-                    ))}
-                    {left && (
-                      <div className="text-[11px] font-black text-amber-700">
-                        Sin asignar: {left.units} {left.units === 1 ? 'ud' : 'uds'}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
         <div className="flex items-center justify-between bg-white border border-gray-100 rounded-2xl p-4">
           <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
             Total del ticket
@@ -406,13 +557,8 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
           <span className="text-lg font-black text-gray-900">{formatMoney(ticket.totalAmount)}</span>
         </div>
 
-        <button
-          onClick={leave}
-          disabled={leaving}
-          className="w-full flex items-center justify-center gap-1.5 border border-gray-200 bg-white text-gray-600 text-[11px] font-black uppercase tracking-widest rounded-xl py-3"
-        >
-          <LogOut size={14} /> Salir del ticket
-        </button>
+          </>
+        )}
       </div>
     </div>
     </PullToRefresh>
