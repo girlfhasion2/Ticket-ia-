@@ -170,6 +170,11 @@ export const sharingService = {
     }));
   },
 
+  /** Foto del ticket (solo lectura). null si no tiene. */
+  async getSharedTicketImage(ticketId: string): Promise<string | null> {
+    return rpc<string | null>('get_shared_ticket_image', { p_ticket: ticketId });
+  },
+
   /** Invitado: cambia SU parte de un producto (unidades enteras y repartos compartidos). */
   async editMyShares(
     ticketId: string,
