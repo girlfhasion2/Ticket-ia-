@@ -477,7 +477,7 @@ const Friends: React.FC<FriendsProps> = ({
   if (screen === 'add') {
     return (
       <div className="bg-gray-50 min-h-full">
-        <div className="bg-white border-b border-gray-100 px-4 pt-3">
+        <div className="bg-gray-50 border-b border-gray-100 px-4 pt-3">
           <div className="flex items-center gap-3 h-11">
             <button onClick={() => { setScreen('list'); setSentNotice(''); }} aria-label="Volver">
               <ChevronLeft size={24} className="text-gray-900" />
@@ -652,7 +652,7 @@ const Friends: React.FC<FriendsProps> = ({
     return (
       <PullToRefresh onRefresh={reload}>
       <div className="bg-gray-50 min-h-full">
-        <div className="bg-white border-b border-gray-100 px-4 py-3.5">
+        <div className="bg-gray-50 border-b border-gray-100 px-4 py-3.5">
           <div className="flex items-center gap-3 min-h-[44px]">
             <button onClick={backToList} aria-label="Volver">
               <ChevronLeft size={24} className="text-gray-900" />
@@ -915,7 +915,7 @@ const Friends: React.FC<FriendsProps> = ({
   return (
     <PullToRefresh onRefresh={reload} disabled={screen !== 'list'}>
     <div className="bg-gray-50 min-h-full">
-      <div className="bg-white border-b border-gray-100 px-4 pt-4">
+      <div className="bg-gray-50 border-b border-gray-100 px-4 pt-4">
         <div className="flex items-center justify-between min-h-[52px]">
           <h1 className="text-2xl font-black tracking-tight text-gray-900">Amigos</h1>
           <button

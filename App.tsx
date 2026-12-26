@@ -331,7 +331,7 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-app pt-safe max-w-2xl mx-auto bg-white shadow-xl overflow-hidden relative">
+    <div className={`flex flex-col h-app pt-safe max-w-2xl mx-auto shadow-xl overflow-hidden relative ${view === 'detail' || view === 'shared' ? 'bg-white' : 'bg-gray-50'}`}>
       <main
         className="flex-1 overflow-y-auto"
         style={{

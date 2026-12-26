@@ -124,7 +124,7 @@ const Settings: React.FC = () => {
   if (screen === 'blocked') {
     return (
       <div className="bg-gray-50 min-h-full">
-        <div className="bg-white border-b border-gray-100 px-4 py-3.5">
+        <div className="bg-gray-50 border-b border-gray-100 px-4 py-3.5">
           <div className="flex items-center gap-3 min-h-[44px]">
             <button onClick={() => setScreen('main')} aria-label="Volver a Ajustes">
               <ChevronLeft size={24} className="text-gray-900" />

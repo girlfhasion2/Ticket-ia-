@@ -127,8 +127,10 @@ const Home: React.FC<HomeProps> = ({ onOpenFriends, onOpenInbox, onOpenTicket, o
   return (
     <PullToRefresh onRefresh={() => reload(true)}>
     <div className="bg-gray-50 min-h-full">
-      <header className="px-4 pt-4 pb-2">
-        <h1 className="text-2xl font-black tracking-tight text-gray-900">Inicio</h1>
+      <header className="px-4 pt-4">
+        <div className="min-h-[52px] flex items-center">
+          <h1 className="text-2xl font-black tracking-tight text-gray-900">Inicio</h1>
+        </div>
       </header>
 
       <div className="p-4 space-y-3 pb-24">
