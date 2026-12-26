@@ -1970,7 +1970,6 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                          const isFullyAssigned = pendingUnitsRaw <= 0.001;
                          const totalUnitsInAllGroups = line.assignments.reduce((sum, a) => sum + a.units, 0);
                          const isCollapsed = (collapsedMap['*'] ?? []).includes(line.id);
-                         const repartidas = Number(unitsAssignedToPeople.toFixed(2));
                          return (
                            <div key={line.id} className="bg-white border border-gray-100 rounded-3xl shadow-sm overflow-hidden transition-all">
                              <button
@@ -2000,27 +1999,6 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                    {isCollapsed ? <ChevronDown size={22} strokeWidth={2.4} /> : <ChevronUp size={22} strokeWidth={2.4} />}
                                  </span>
                                </div>
-                               <div
-                                 className={`px-4 py-2.5 flex items-center justify-between gap-3 transition-colors duration-500 ${
-                                   isFullyAssigned ? 'bg-green-100 text-green-950' : 'bg-indigo-100 text-indigo-950'
-                                 }`}
-                               >
-                                 <div className="min-w-0 flex-1">
-                                   <span
-                                     className={`block text-[10px] font-black uppercase tracking-widest truncate ${
-                                       isFullyAssigned ? 'text-green-800' : 'text-indigo-800'
-                                     }`}
-                                   >
-                                     Repartido
-                                   </span>
-                                   <span className="block text-sm font-bold tabular-nums break-words">
-                                     {repartidas} de {line.quantity} uds
-                                   </span>
-                                 </div>
-                                 <span className="text-[22px] leading-none font-black tabular-nums shrink-0">
-                                   {formatMoney(line.total)}
-                                 </span>
-                               </div>
                              </button>
 
                              {!isCollapsed && (
@@ -2047,12 +2025,9 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                            ) : (
                                              <User size={18} className="text-indigo-700 shrink-0" aria-hidden="true" />
                                            )}
-                                           <div className="min-w-0">
-                                             <span className="block text-[13px] font-black text-gray-900">
-                                               {n === 0 ? 'Sin asignar' : isGroup ? 'Compartida' : 'Entera'}
-                                             </span>
-                                             <span className="block text-[10px] font-black text-gray-500 uppercase tracking-widest">Unidades</span>
-                                           </div>
+                                           <span className="block text-[13px] font-black text-gray-900">
+                                             {n === 1 ? 'Individual' : `Grupo ${line.assignments.filter(x => x.personIds.length !== 1).indexOf(asgn) + 1}`}
+                                           </span>
                                          </div>
                                          <div className="flex items-center gap-1 shrink-0">
                                            <UnitsStepper
@@ -2096,8 +2071,6 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                            'Elige a quién se la asignas'
                                          ) : (
                                            <>
-                                             <span className="whitespace-nowrap">{asgn.units === 1 ? '1 ud' : `${Number(asgn.units.toFixed(2))} uds`}</span>
-                                             {' · '}
                                              <span className="whitespace-nowrap">{withUnitsSuffix(fractionTerm(asgn.units, n))}/pers.</span>
                                              {' · '}
                                              <span className="whitespace-nowrap">{formatMoney(perPerson)}/pers.</span>
