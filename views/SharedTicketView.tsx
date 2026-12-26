@@ -216,7 +216,7 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   const nameById = new Map(ticket.participants.map((p) => [p.id, labelOf(p)]));
   const myName = myParticipantId ? nameById.get(myParticipantId) : undefined;
   const myTotal = myParticipantId ? totals[myParticipantId] : undefined;
-  const canEditMine = ticket.status !== 'pagado' && shared.myPaymentStatus === 'pending';
+  const canEditMine = ticket.status !== 'pagado' && ticket.status !== 'repartido' && shared.myPaymentStatus === 'pending';
   const pendingCount = pending.length;
   const merchantName =
     ticket.merchant && ticket.merchant.trim() && ticket.merchant.trim().toLowerCase() !== 'null'
@@ -615,6 +615,8 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
             lockReason={
               ticket.status === 'pagado'
                 ? 'Este ticket ya está saldado: no se puede cambiar el reparto.'
+                : ticket.status === 'repartido'
+                ? `${shared.ownerName} ya ha confirmado el reparto. Para cambiarlo, debe reabrirlo con «Editar reparto».`
                 : shared.myPaymentStatus !== 'pending'
                 ? 'Ya has marcado tu pago como enviado. Pulsa «Deshacer» en tu pago para volver a editar tu parte.'
                 : undefined

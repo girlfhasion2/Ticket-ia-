@@ -86,6 +86,9 @@ begin
   if d ->> 'status' = 'pagado' then
     raise exception 'Este ticket ya está saldado: no se puede cambiar el reparto.';
   end if;
+  if d ->> 'status' = 'repartido' then
+    raise exception 'El reparto ya está confirmado. Pide a quien creó el ticket que lo reabra para cambiarlo.';
+  end if;
   select coalesce(p.status, 'pending') into pay
   from public.ticket_payments p where p.ticket_id = p_ticket and p.user_id = me;
   if coalesce(pay, 'pending') <> 'pending' then
