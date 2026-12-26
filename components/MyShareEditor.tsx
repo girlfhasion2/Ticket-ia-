@@ -275,7 +275,7 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
                   <div className="flex items-center gap-2.5 min-w-0 text-indigo-700">
                     <User size={20} className="shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
-                      <span className="block text-[13px] font-black text-indigo-950">Enteras</span>
+                      <span className="block text-[13px] font-black text-indigo-950">Individuales</span>
                       <span className="block text-xs text-gray-600">Solo para ti</span>
                     </div>
                   </div>
@@ -363,10 +363,10 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
                       className="w-full min-h-[44px] rounded-xl border-[1.5px] border-dashed border-violet-400 bg-white text-violet-800 text-xs font-black flex items-center justify-center gap-1.5 active-scale disabled:opacity-40"
                     >
                       <Plus size={14} strokeWidth={2.6} />
-                      Compartir una unidad
+                      Compartir
                       {s.joinable.length > 0 && (
-                        <span className="ml-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] leading-none tabular-nums">
-                          +{s.joinable.length}
+                        <span className="ml-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] leading-none tabular-nums whitespace-nowrap">
+                          +{s.joinable.length} {s.joinable.length === 1 ? 'grupo' : 'grupos'}
                         </span>
                       )}
                     </button>
@@ -393,11 +393,11 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
         return (
           <BottomSheet
             onClose={closeShare}
-            ariaLabel={`Compartir una unidad de ${sheetLine.description}`}
+            ariaLabel={`Compartir ${sheetLine.description}`}
             header={
               <div className="px-5 pt-3 pb-1 flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-lg font-black text-gray-900">Compartir una unidad</h3>
+                  <h3 className="text-lg font-black text-gray-900">Compartir</h3>
                   <p className="text-sm text-gray-600 truncate">
                     {sheetLine.description} · {formatMoney(sheetLine.unitPrice)}/ud
                   </p>

@@ -1143,6 +1143,72 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     persistTicket({ ...ticket, paidById: personId });
   };
 
+  // Tarjeta de un grupo de reparto (misma en Por producto y en la ventana de Cuentas).
+  const renderAssignmentCard = (line: TicketLine, asgn: Assignment) => {
+    const n = asgn.personIds.length;
+    const perPerson = n > 0 ? (asgn.units * line.unitPrice) / n : 0;
+    const totalUnitsInAllGroups = line.assignments.reduce((sum, a) => sum + a.units, 0);
+    const label =
+      n === 1
+        ? 'Individual'
+        : `Grupo ${line.assignments.filter(x => x.personIds.length !== 1).indexOf(asgn) + 1}`;
+    return (
+      <div
+        key={asgn.id}
+        className={`p-3 border rounded-2xl shadow-sm space-y-3 ${
+          n > 0 ? 'bg-white border-gray-100' : 'bg-amber-50/50 border-amber-100'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[13px] font-black text-gray-900 shrink-0">{label}</span>
+          {n > 0 && (
+            <p className="text-[11px] leading-snug tabular-nums font-bold text-gray-600 text-right min-w-0">
+              <span className="whitespace-nowrap">{withUnitsSuffix(fractionTerm(asgn.units, n))}/pers.</span>
+              {' · '}
+              <span className="whitespace-nowrap">{formatMoney(perPerson)}/pers.</span>
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <UnitsStepper
+            value={asgn.units}
+            canIncrease={totalUnitsInAllGroups < line.quantity - 0.001}
+            onChange={v => updateAssignment(line.id, asgn.id, { units: v })}
+          />
+          <button
+            type="button"
+            aria-label="Eliminar este grupo de reparto"
+            onClick={() => deleteAssignment(line.id, asgn.id)}
+            className="w-11 h-11 text-gray-300 hover:text-red-500 flex items-center justify-center active-scale transition-colors bg-gray-100/50 rounded-xl"
+          >
+            <Trash2 size={18} />
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ticket!.participants.map(p => {
+            const isSelected = asgn.personIds.includes(p.id);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  const newPids = isSelected ? asgn.personIds.filter(id => id !== p.id) : [...asgn.personIds, p.id];
+                  updateAssignment(line.id, asgn.id, { personIds: newPids });
+                }}
+                className={`min-h-[40px] px-4 py-2 rounded-xl text-[11px] font-black border transition-all active-scale ${
+                  isSelected ? 'bg-indigo-600 border-indigo-600 text-white shadow-md' : 'bg-white border-gray-200 text-gray-500'
+                }`}
+              >
+                {labelOf(p)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   const hasMerchant = !!(
     ticket.merchant &&
     ticket.merchant.trim() &&
@@ -2003,90 +2069,14 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
 
                              {!isCollapsed && (
                                <div className="p-3 space-y-3 bg-gray-50">
-                                 {line.assignments.map(asgn => {
-                                   const n = asgn.personIds.length;
-                                   const perPerson = n > 0 ? (asgn.units * line.unitPrice) / n : 0;
-                                   const isGroup = n > 1;
-                                   return (
-                                     <div
-                                       key={asgn.id}
-                                       className={`p-3 border border-l-4 rounded-2xl shadow-sm space-y-3 ${
-                                         n === 0
-                                           ? 'bg-amber-50 border-amber-200 border-l-amber-500'
-                                           : isGroup
-                                           ? 'bg-violet-50 border-violet-200 border-l-violet-600'
-                                           : 'bg-white border-gray-100 border-l-indigo-600'
-                                       }`}
-                                     >
-                                       <div className="flex items-center justify-between gap-2">
-                                         <div className="flex items-center gap-2.5 min-w-0">
-                                           {isGroup ? (
-                                             <Users size={18} className="text-violet-700 shrink-0" aria-hidden="true" />
-                                           ) : (
-                                             <User size={18} className="text-indigo-700 shrink-0" aria-hidden="true" />
-                                           )}
-                                           <span className="block text-[13px] font-black text-gray-900">
-                                             {n === 1 ? 'Individual' : `Grupo ${line.assignments.filter(x => x.personIds.length !== 1).indexOf(asgn) + 1}`}
-                                           </span>
-                                         </div>
-                                         <div className="flex items-center gap-1 shrink-0">
-                                           <UnitsStepper
-                                             value={asgn.units}
-                                             canIncrease={totalUnitsInAllGroups < line.quantity - 0.001}
-                                             onChange={(v) => updateAssignment(line.id, asgn.id, { units: v })}
-                                           />
-                                           <button
-                                             type="button"
-                                             aria-label="Eliminar este reparto"
-                                             onClick={() => deleteAssignment(line.id, asgn.id)}
-                                             className="w-11 h-11 text-gray-400 hover:text-red-500 flex items-center justify-center active-scale transition-colors rounded-xl"
-                                           >
-                                             <Trash2 size={18} />
-                                           </button>
-                                         </div>
-                                       </div>
-                                       <div className="flex flex-wrap gap-2">
-                                         {ticket.participants.map(p => {
-                                           const isSelected = asgn.personIds.includes(p.id);
-                                           return (
-                                             <button
-                                               key={p.id}
-                                               type="button"
-                                               aria-pressed={isSelected}
-                                               onClick={() => {
-                                                 const newPids = isSelected ? asgn.personIds.filter(id => id !== p.id) : [...asgn.personIds, p.id];
-                                                 updateAssignment(line.id, asgn.id, { personIds: newPids });
-                                               }}
-                                               className={`min-h-[40px] px-4 py-2 rounded-xl text-[11px] font-black border transition-all ${
-                                                 isSelected ? 'bg-indigo-600 border-indigo-600 text-white shadow-md' : 'bg-white border-gray-200 text-gray-500'
-                                               }`}
-                                             >
-                                               {labelOf(p)}
-                                             </button>
-                                           );
-                                         })}
-                                       </div>
-                                       <p className="text-[11px] leading-snug tabular-nums font-bold text-gray-600">
-                                         {n === 0 ? (
-                                           'Elige a quién se la asignas'
-                                         ) : (
-                                           <>
-                                             <span className="whitespace-nowrap">{withUnitsSuffix(fractionTerm(asgn.units, n))}/pers.</span>
-                                             {' · '}
-                                             <span className="whitespace-nowrap">{formatMoney(perPerson)}/pers.</span>
-                                           </>
-                                         )}
-                                       </p>
-                                     </div>
-                                   );
-                                 })}
+                                 {line.assignments.map(asgn => renderAssignmentCard(line, asgn))}
                                  {totalUnitsInAllGroups < line.quantity - 0.001 && (
                                    <button
                                      type="button"
                                      onClick={() => addAssignment(line.id)}
-                                     className="w-full min-h-[44px] border-[1.5px] border-dashed border-indigo-300 bg-white rounded-2xl py-3 text-[11px] font-black text-indigo-600 uppercase tracking-wide active-scale"
+                                     className="w-full min-h-[44px] border-2 border-dashed border-indigo-100 bg-white/80 rounded-2xl py-3 text-[10px] font-black text-indigo-400 uppercase tracking-widest active-scale"
                                    >
-                                     + Añadir reparto
+                                     + NUEVO GRUPO DE REPARTO
                                    </button>
                                  )}
                                </div>
@@ -2240,7 +2230,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                <div className="flex items-center gap-2.5 min-w-0 text-indigo-700">
                                  <User size={20} className="shrink-0" aria-hidden="true" />
                                  <div className="min-w-0">
-                                   <span className="block text-[13px] font-black text-indigo-950">Enteras</span>
+                                   <span className="block text-[13px] font-black text-indigo-950">Individuales</span>
                                    <span className="block text-xs text-gray-600 truncate">
                                      Solo para {personName}
                                    </span>
@@ -2331,10 +2321,10 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                    type="button"
                                    aria-label={
                                      joinableGroupsCount > 0
-                                       ? `Compartir una unidad de ${line.description} (${joinableGroupsCount} ${
+                                       ? `Compartir ${line.description} (${joinableGroupsCount} ${
                                            joinableGroupsCount === 1 ? 'reparto disponible' : 'repartos disponibles'
                                          } para unirse)`
-                                       : `Compartir una unidad de ${line.description}`
+                                       : `Compartir ${line.description}`
                                    }
                                    onClick={() => {
                                      setNewGroupDraft(
@@ -2354,10 +2344,10 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                    className="w-full min-h-[44px] rounded-xl border-[1.5px] border-dashed border-violet-400 bg-white text-violet-800 text-xs font-black flex items-center justify-center gap-1.5 active-scale"
                                  >
                                    <Plus size={14} strokeWidth={2.6} />
-                                   Compartir una unidad
+                                   Compartir
                                    {joinableGroupsCount > 0 && (
-                                     <span className="ml-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] leading-none tabular-nums">
-                                       +{joinableGroupsCount}
+                                     <span className="ml-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] leading-none tabular-nums whitespace-nowrap">
+                                       +{joinableGroupsCount} {joinableGroupsCount === 1 ? 'grupo' : 'grupos'}
                                      </span>
                                    )}
                                  </button>
@@ -2402,11 +2392,11 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                          return (
                            <BottomSheet
                              onClose={closeShare}
-                             ariaLabel={`Compartir una unidad de ${sheetLine.description}`}
+                             ariaLabel={`Compartir ${sheetLine.description}`}
                              header={
                                <div className="px-5 pt-3 pb-1 flex items-start justify-between gap-3">
                                  <div className="min-w-0">
-                                   <h3 className="text-lg font-black text-gray-900">Compartir una unidad</h3>
+                                   <h3 className="text-lg font-black text-gray-900">Compartir</h3>
                                    <p className="text-sm text-gray-600 truncate">
                                      {sheetLine.description} · {formatMoney(sheetLine.unitPrice)}/ud
                                    </p>
@@ -3208,7 +3198,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
               <div className={`px-4 py-3 flex justify-between items-center text-white transition-colors ${isFullyAssigned ? 'bg-green-600' : 'bg-indigo-900'}`}>
                 <div className="min-w-0 mr-3">
                   <h4 className="font-black text-sm uppercase truncate">{line.description}</h4>
-                  <p className="text-[11px] opacity-70 font-bold">{line.quantity} uds × {formatMoney(line.unitPrice)}</p>
+                  <p className="text-[11px] opacity-80 font-bold tabular-nums">{line.quantity} uds × {formatMoney(line.unitPrice)}/ud</p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
                   <span className={`px-3 py-1.5 rounded-full text-[10px] font-black tracking-widest ${isFullyAssigned ? 'bg-white/20' : 'bg-amber-500'}`}>
@@ -3232,45 +3222,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                   </div>
                 ) : (
                   <>
-                    {line.assignments.map(asgn => (
-                      <div key={asgn.id} className={`p-3 border rounded-2xl shadow-sm ${asgn.personIds.length > 0 ? 'bg-white border-gray-100' : 'bg-amber-50/50 border-amber-100'}`}>
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex flex-col">
-                            <span className="text-[9px] font-black text-gray-400 uppercase tracking-tighter">Unidades</span>
-                            <UnitsStepper
-                              value={asgn.units}
-                              canIncrease={line.assignments.reduce((sum, a) => sum + a.units, 0) < line.quantity}
-                              onChange={v => updateAssignment(line.id, asgn.id, { units: v })}
-                            />
-                          </div>
-                          <button
-                            onClick={() => deleteAssignment(line.id, asgn.id)}
-                            className="text-gray-300 hover:text-red-500 p-2 active-scale transition-colors bg-gray-100/50 rounded-xl"
-                          >
-                            <Trash2 size={18} />
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {ticket.participants.map(p => {
-                            const isSelected = asgn.personIds.includes(p.id);
-                            return (
-                              <button
-                                key={p.id}
-                                onClick={() => {
-                                  const newPids = isSelected
-                                    ? asgn.personIds.filter(id => id !== p.id)
-                                    : [...asgn.personIds, p.id];
-                                  updateAssignment(line.id, asgn.id, { personIds: newPids });
-                                }}
-                                className={`px-4 py-2 rounded-xl text-[11px] font-black border transition-all active-scale ${isSelected ? 'bg-indigo-600 border-indigo-600 text-white shadow-md' : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'}`}
-                              >
-                                {labelOf(p)}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
+                    {line.assignments.map(asgn => renderAssignmentCard(line, asgn))}
                     {unitsAssigned < line.quantity && (
                       <button
                         onClick={() => addAssignment(line.id)}

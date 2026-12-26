@@ -681,9 +681,16 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
                     </div>
                   </>
                 ) : isRepartoCompleto ? (
-                  <p className="flex items-center justify-center gap-1.5 text-sm font-black text-white">
-                    <Check size={16} strokeWidth={3.5} /> Reparto completo
-                  </p>
+                  <>
+                    <p className="flex items-center justify-center gap-1.5 text-sm font-black text-white">
+                      <Check size={16} strokeWidth={3.5} /> Reparto completo
+                    </p>
+                    {!paymentTracked && (
+                      <p className="mt-2 text-center text-xs font-bold text-white/80">
+                        {shared.ownerName} debe confirmar que el reparto es correcto. Hasta entonces no podrás marcar tu pago.
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <p className="flex items-center justify-center gap-1.5 text-sm font-black text-amber-200">
                     <AlertCircle size={16} strokeWidth={2.8} /> de {formatMoney(ticket.totalAmount)} del ticket
@@ -718,13 +725,14 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
             {shared.myPaymentStatus === 'pending' && (
               <>
                 <div className="text-xs font-semibold text-gray-600">
-                  Cuando le hayas pagado {formatMoney(myTotal)}, márcalo. No pasa a pagado hasta que
-                  {' '}{shared.ownerName} lo confirme.
+                  {paymentTracked
+                    ? `Cuando le hayas pagado ${formatMoney(myTotal)}, márcalo. No pasa a pagado hasta que ${shared.ownerName} lo confirme.`
+                    : `${shared.ownerName} aún no ha confirmado el reparto. Podrás marcar tu pago cuando lo confirme.`}
                 </div>
                 <button
                   onClick={() => changePayment(() => sharingService.markPaymentSent(ticketId))}
-                  disabled={paying}
-                  className="w-full bg-indigo-600 text-white text-[11px] font-black uppercase tracking-widest rounded-xl py-3 disabled:opacity-50"
+                  disabled={paying || !paymentTracked}
+                  className="w-full bg-indigo-600 text-white text-[11px] font-black uppercase tracking-widest rounded-xl py-3 disabled:opacity-40"
                 >
                   Marcar como enviado
                 </button>
