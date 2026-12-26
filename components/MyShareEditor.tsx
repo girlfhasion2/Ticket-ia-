@@ -606,14 +606,14 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
               {ticket.participants.map((p) => {
                 const checked = editAsgn.personIds.includes(p.id);
                 const isSelf = p.id === myPid;
-                const locked = (isSelf && checked) || protectedIds.has(p.id);
+                const locked = protectedIds.has(p.id);
                 return (
                   <PersonCheckRow
                     key={p.id}
                     name={isSelf ? `${myName} (tú)` : labelOf(p)}
                     checked={checked}
                     locked={locked}
-                    hint={isSelf && checked ? 'Para salir usa «Salir del reparto»' : protectedIds.has(p.id) ? 'Con la app' : undefined}
+                    hint={protectedIds.has(p.id) ? 'Con la app' : isSelf && checked ? 'Desmarca para salir' : undefined}
                     onToggle={() =>
                       change(
                         checked

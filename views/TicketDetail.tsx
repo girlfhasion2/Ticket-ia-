@@ -113,6 +113,35 @@ const PaymentPill: React.FC<{ state: PaymentUiState }> = ({ state }) => {
   );
 };
 
+/** Cantidad de un producto: se puede borrar y escribir de nuevo; solo se guarda al terminar de editar. */
+const QuantityInput: React.FC<{ value: number; onCommit: (value: number) => void }> = ({ value, onCommit }) => {
+  const show = (v: number) => String(Number(v.toFixed(2))).replace('.', ',');
+  const [draft, setDraft] = useState<string | null>(null);
+  const finish = () => {
+    if (draft === null) return;
+    const parsed = parseFloat(draft.replace(',', '.'));
+    setDraft(null);
+    if (Number.isFinite(parsed) && parsed > 0 && Math.abs(parsed - value) > 0.0001) onCommit(parsed);
+  };
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label="Cantidad"
+      value={draft ?? show(value)}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        if (/^[0-9]*[.,]?[0-9]{0,2}$/.test(e.target.value)) setDraft(e.target.value);
+      }}
+      onBlur={finish}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+      }}
+      className="w-10 bg-transparent font-black text-xs text-center outline-none text-indigo-600 tabular-nums"
+    />
+  );
+};
+
 const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, onBack }) => {
   const [ticket, setTicket] = useState<Ticket | null>(
     initialTicket
@@ -1542,7 +1571,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                   <div className="mb-3"><input type="text" value={line.description} onChange={(e) => updateLine(line.id, { description: e.target.value })} className="w-full font-bold text-gray-800 text-sm outline-none border-b border-transparent focus:border-indigo-100 py-1 transition-colors" /></div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center bg-gray-50 rounded-lg px-2 py-1.5 gap-2 ring-1 ring-gray-100">
-                      <input type="number" value={line.quantity} onChange={(e) => updateLine(line.id, { quantity: parseFloat(e.target.value) || 0 })} className="w-8 bg-transparent font-black text-xs text-center outline-none text-indigo-600" />
+                      <QuantityInput value={line.quantity} onCommit={(q) => updateLine(line.id, { quantity: q })} />
                       <span className="text-gray-400 text-[10px] font-bold">x</span>
                       <div className="flex items-center"><PriceInput value={line.unitPrice} onChange={(v) => updateLine(line.id, { unitPrice: v })} className="w-14 bg-transparent font-black text-xs text-gray-600 outline-none text-right" /><span className="text-[10px] font-bold text-gray-400 ml-0.5">€</span></div>
                     </div>
@@ -1930,62 +1959,165 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
 
                    {/* Lista de productos */}
                    {splitMode === 'by-product' ? (
-                     <div className="space-y-6 pt-4">
+                     <div className="space-y-4 pt-4">
                        {visibleLines.length === 0 && (
                          <div className="text-center py-16 text-gray-400 font-bold text-sm">Todo repartido</div>
                        )}
                        {visibleLines.map(line => {
                          const unitsAssignedToPeople = line.assignments.reduce((sum, a) => a.personIds.length > 0 ? sum + a.units : sum, 0);
-                         const pendingUnits = Math.max(0, line.quantity - unitsAssignedToPeople);
-                         const isFullyAssigned = pendingUnits <= 0;
+                         const pendingUnitsRaw = Math.max(0, line.quantity - unitsAssignedToPeople);
+                         const pendingUnits = Number(pendingUnitsRaw.toFixed(2));
+                         const isFullyAssigned = pendingUnitsRaw <= 0.001;
+                         const totalUnitsInAllGroups = line.assignments.reduce((sum, a) => sum + a.units, 0);
+                         const isCollapsed = (collapsedMap['*'] ?? []).includes(line.id);
+                         const repartidas = Number(unitsAssignedToPeople.toFixed(2));
                          return (
-                           <div key={line.id} className={`border rounded-3xl shadow-sm overflow-hidden animate-in slide-in-from-bottom-2 transition-all ${isFullyAssigned ? 'bg-green-50 border-green-100 opacity-75' : 'bg-white border-gray-100'}`}>
-                             <div className={`p-4 flex justify-between items-center text-white transition-colors duration-500 ${isFullyAssigned ? 'bg-green-600' : 'bg-indigo-900'}`}>
-                               <div className="flex items-center gap-2 max-w-[70%]">
-                                 <div>
-                                   <h4 className={`font-black text-xs uppercase truncate ${isFullyAssigned ? 'opacity-80' : ''}`}>{line.description}</h4>
-                                   <p className="text-[10px] opacity-70 font-bold">{line.quantity} uds × {formatMoney(line.unitPrice)}</p>
+                           <div key={line.id} className="bg-white border border-gray-100 rounded-3xl shadow-sm overflow-hidden transition-all">
+                             <button
+                               type="button"
+                               aria-expanded={!isCollapsed}
+                               aria-label={`${isCollapsed ? 'Desplegar' : 'Contraer'} ${line.description}`}
+                               onClick={() => toggleCollapsedLine('*', line.id)}
+                               className={`block w-full text-left text-white transition-colors duration-500 ${
+                                 isFullyAssigned ? 'bg-green-600' : 'bg-indigo-900'
+                               }`}
+                             >
+                               <div className="pl-4 pr-2 pt-2.5 pb-2 flex justify-between items-center gap-2">
+                                 <div className="min-w-0 flex-1">
+                                   <h4 className="font-black text-xs uppercase truncate">{line.description}</h4>
+                                   <p className="text-[11px] opacity-80 font-bold tabular-nums">
+                                     {line.quantity} uds × {formatMoney(line.unitPrice)}/ud
+                                   </p>
                                  </div>
+                                 <div
+                                   className={`px-3.5 py-1.5 rounded-full text-[10px] font-black tracking-widest shadow-inner flex items-center justify-center shrink-0 ${
+                                     isFullyAssigned ? 'bg-white/20' : 'bg-amber-500 animate-pulse'
+                                   }`}
+                                 >
+                                   {isFullyAssigned ? <Check size={16} strokeWidth={3} /> : `${pendingUnits} PEND.`}
+                                 </div>
+                                 <span className="w-11 h-11 flex items-center justify-center shrink-0" aria-hidden="true">
+                                   {isCollapsed ? <ChevronDown size={22} strokeWidth={2.4} /> : <ChevronUp size={22} strokeWidth={2.4} />}
+                                 </span>
                                </div>
-                               <div className={`px-4 py-1.5 rounded-full text-[10px] font-black tracking-widest shadow-inner flex items-center justify-center ${isFullyAssigned ? 'bg-white/20' : 'bg-amber-500 animate-pulse'}`}>
-                                 {isFullyAssigned ? <Check size={16} strokeWidth={3} /> : `${pendingUnits} PEND.`}
+                               <div
+                                 className={`px-4 py-2.5 flex items-center justify-between gap-3 transition-colors duration-500 ${
+                                   isFullyAssigned ? 'bg-green-100 text-green-950' : 'bg-indigo-100 text-indigo-950'
+                                 }`}
+                               >
+                                 <div className="min-w-0 flex-1">
+                                   <span
+                                     className={`block text-[10px] font-black uppercase tracking-widest truncate ${
+                                       isFullyAssigned ? 'text-green-800' : 'text-indigo-800'
+                                     }`}
+                                   >
+                                     Repartido
+                                   </span>
+                                   <span className="block text-sm font-bold tabular-nums break-words">
+                                     {repartidas} de {line.quantity} uds
+                                   </span>
+                                 </div>
+                                 <span className="text-[22px] leading-none font-black tabular-nums shrink-0">
+                                   {formatMoney(line.total)}
+                                 </span>
                                </div>
-                             </div>
-                             <div className="p-4 space-y-4 bg-gray-50/30">
-                               {line.assignments.map(asgn => (
-                                 <div key={asgn.id} className={`p-4 border rounded-2xl animate-in slide-in-from-left-2 duration-200 shadow-sm ${asgn.personIds.length > 0 ? 'bg-white border-gray-100' : 'bg-amber-50/50 border-amber-100'}`}>
-                                   <div className="flex items-center justify-between mb-4">
-                                     <div className="flex flex-col">
-                                       <span className="text-[9px] font-black text-gray-400 uppercase tracking-tighter">Unidades</span>
-                                       <UnitsStepper
-                                         value={asgn.units}
-                                         canIncrease={line.assignments.reduce((sum, a) => sum + a.units, 0) < line.quantity}
-                                         onChange={(v) => updateAssignment(line.id, asgn.id, { units: v })}
-                                       />
+                             </button>
+
+                             {!isCollapsed && (
+                               <div className="p-3 space-y-3 bg-gray-50">
+                                 {line.assignments.map(asgn => {
+                                   const n = asgn.personIds.length;
+                                   const perPerson = n > 0 ? (asgn.units * line.unitPrice) / n : 0;
+                                   const isGroup = n > 1;
+                                   return (
+                                     <div
+                                       key={asgn.id}
+                                       className={`p-3 border border-l-4 rounded-2xl shadow-sm space-y-3 ${
+                                         n === 0
+                                           ? 'bg-amber-50 border-amber-200 border-l-amber-500'
+                                           : isGroup
+                                           ? 'bg-violet-50 border-violet-200 border-l-violet-600'
+                                           : 'bg-white border-gray-100 border-l-indigo-600'
+                                       }`}
+                                     >
+                                       <div className="flex items-center justify-between gap-2">
+                                         <div className="flex items-center gap-2.5 min-w-0">
+                                           {isGroup ? (
+                                             <Users size={18} className="text-violet-700 shrink-0" aria-hidden="true" />
+                                           ) : (
+                                             <User size={18} className="text-indigo-700 shrink-0" aria-hidden="true" />
+                                           )}
+                                           <div className="min-w-0">
+                                             <span className="block text-[13px] font-black text-gray-900">
+                                               {n === 0 ? 'Sin asignar' : isGroup ? 'Compartida' : 'Entera'}
+                                             </span>
+                                             <span className="block text-[10px] font-black text-gray-500 uppercase tracking-widest">Unidades</span>
+                                           </div>
+                                         </div>
+                                         <div className="flex items-center gap-1 shrink-0">
+                                           <UnitsStepper
+                                             value={asgn.units}
+                                             canIncrease={totalUnitsInAllGroups < line.quantity - 0.001}
+                                             onChange={(v) => updateAssignment(line.id, asgn.id, { units: v })}
+                                           />
+                                           <button
+                                             type="button"
+                                             aria-label="Eliminar este reparto"
+                                             onClick={() => deleteAssignment(line.id, asgn.id)}
+                                             className="w-11 h-11 text-gray-400 hover:text-red-500 flex items-center justify-center active-scale transition-colors rounded-xl"
+                                           >
+                                             <Trash2 size={18} />
+                                           </button>
+                                         </div>
+                                       </div>
+                                       <div className="flex flex-wrap gap-2">
+                                         {ticket.participants.map(p => {
+                                           const isSelected = asgn.personIds.includes(p.id);
+                                           return (
+                                             <button
+                                               key={p.id}
+                                               type="button"
+                                               aria-pressed={isSelected}
+                                               onClick={() => {
+                                                 const newPids = isSelected ? asgn.personIds.filter(id => id !== p.id) : [...asgn.personIds, p.id];
+                                                 updateAssignment(line.id, asgn.id, { personIds: newPids });
+                                               }}
+                                               className={`min-h-[40px] px-4 py-2 rounded-xl text-[11px] font-black border transition-all ${
+                                                 isSelected ? 'bg-indigo-600 border-indigo-600 text-white shadow-md' : 'bg-white border-gray-200 text-gray-500'
+                                               }`}
+                                             >
+                                               {labelOf(p)}
+                                             </button>
+                                           );
+                                         })}
+                                       </div>
+                                       <p className="text-[11px] leading-snug tabular-nums font-bold text-gray-600">
+                                         {n === 0 ? (
+                                           'Elige a quién se la asignas'
+                                         ) : (
+                                           <>
+                                             <span className="whitespace-nowrap">{asgn.units === 1 ? '1 ud' : `${Number(asgn.units.toFixed(2))} uds`}</span>
+                                             {' · '}
+                                             <span className="whitespace-nowrap">{withUnitsSuffix(fractionTerm(asgn.units, n))}/pers.</span>
+                                             {' · '}
+                                             <span className="whitespace-nowrap">{formatMoney(perPerson)}/pers.</span>
+                                           </>
+                                         )}
+                                       </p>
                                      </div>
-                                     <button onClick={() => deleteAssignment(line.id, asgn.id)} className="text-gray-300 hover:text-red-500 p-2 active-scale transition-colors bg-gray-100/50 rounded-xl">
-                                       <Trash2 size={18} />
-                                     </button>
-                                   </div>
-                                   <div className="flex flex-wrap gap-2">
-                                     {ticket.participants.map(p => {
-                                       const isSelected = asgn.personIds.includes(p.id);
-                                       return (
-                                         <button key={p.id} onClick={() => {
-                                           const newPids = isSelected ? asgn.personIds.filter(id => id !== p.id) : [...asgn.personIds, p.id];
-                                           updateAssignment(line.id, asgn.id, { personIds: newPids });
-                                         }} className={`px-4 py-2 rounded-xl text-[11px] font-black border transition-all ${isSelected ? 'bg-indigo-600 border-indigo-600 text-white shadow-md' : 'bg-white border-gray-200 text-gray-500 hover:bg-gray-50'} active-scale`}>
-                                           {labelOf(p)}
-                                         </button>
-                                       );
-                                     })}
-                                   </div>
-                                 </div>
-                               ))}
-                               {line.assignments.reduce((sum, a) => sum + a.units, 0) < line.quantity && (
-                                 <button onClick={() => addAssignment(line.id)} className="w-full border-2 border-dashed border-indigo-100 bg-white/80 rounded-2xl py-4 text-[10px] font-black text-indigo-400 uppercase tracking-widest active-scale">+ NUEVO GRUPO DE REPARTO</button>
-                               )}
-                             </div>
+                                   );
+                                 })}
+                                 {totalUnitsInAllGroups < line.quantity - 0.001 && (
+                                   <button
+                                     type="button"
+                                     onClick={() => addAssignment(line.id)}
+                                     className="w-full min-h-[44px] border-[1.5px] border-dashed border-indigo-300 bg-white rounded-2xl py-3 text-[11px] font-black text-indigo-600 uppercase tracking-wide active-scale"
+                                   >
+                                     + Añadir reparto
+                                   </button>
+                                 )}
+                               </div>
+                             )}
                            </div>
                          );
                        })}
@@ -2531,8 +2663,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
                                      key={p.id}
                                      name={labelOf(p)}
                                      checked={checked}
-                                     locked={isSelf && checked}
-                                     hint={isSelf && checked ? 'Incluida' : undefined}
+                                     hint={isSelf && checked ? 'Desmarca para salir' : undefined}
                                      onToggle={() => {
                                        retainLineOnFilter(editLine.id);
                                        updateAssignment(editLine.id, editAsgn.id, {
