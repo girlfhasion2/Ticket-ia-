@@ -1148,10 +1148,13 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
     const n = asgn.personIds.length;
     const perPerson = n > 0 ? (asgn.units * line.unitPrice) / n : 0;
     const totalUnitsInAllGroups = line.assignments.reduce((sum, a) => sum + a.units, 0);
-    const label =
-      n === 1
+    const isWhole = (a: Assignment) =>
+      a.personIds.length > 0 && Math.abs(a.units / a.personIds.length - Math.round(a.units / a.personIds.length)) < 1e-9;
+    const label = isWhole(asgn)
+      ? n === 1
         ? 'Individual'
-        : `Grupo ${line.assignments.filter(x => x.personIds.length !== 1).indexOf(asgn) + 1}`;
+        : 'Individuales'
+      : `Grupo ${line.assignments.filter(x => !isWhole(x)).indexOf(asgn) + 1}`;
     return (
       <div
         key={asgn.id}
