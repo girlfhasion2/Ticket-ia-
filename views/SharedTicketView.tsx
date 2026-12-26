@@ -25,7 +25,7 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   const [leaving, setLeaving] = useState(false);
   const [paying, setPaying] = useState(false);
   const [tab, setTab] = useState<'ticket' | 'items' | 'people' | 'split' | 'summary'>('ticket');
-  const [assigning, setAssigning] = useState(false);
+  const [pendingLineId, setPendingLineId] = useState<string | null>(null);
   const [image, setImage] = useState<string | null>(null);
   const [showLightbox, setShowLightbox] = useState(false);
   const [detailPid, setDetailPid] = useState<string | null>(null);
@@ -218,6 +218,14 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
   const myTotal = myParticipantId ? totals[myParticipantId] : undefined;
   const canEditMine = ticket.status !== 'pagado' && ticket.status !== 'repartido' && shared.myPaymentStatus === 'pending';
   const pendingCount = pending.length;
+  const lockReason: string | undefined =
+              ticket.status === 'pagado'
+                ? 'Este ticket ya está saldado: no se puede cambiar el reparto.'
+                : ticket.status === 'repartido'
+                ? `${shared.ownerName} ya ha confirmado el reparto. Para cambiarlo, debe reabrirlo con «Editar reparto».`
+                : shared.myPaymentStatus !== 'pending'
+                ? 'Ya has marcado tu pago como enviado. Pulsa «Deshacer» en tu pago para volver a editar tu parte.'
+                : undefined;
   const merchantName =
     ticket.merchant && ticket.merchant.trim() && ticket.merchant.trim().toLowerCase() !== 'null'
       ? ticket.merchant.trim()
@@ -295,24 +303,6 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
         <Circle size={11} strokeWidth={2.8} /> Sin pagar
       </span>
     );
-  };
-
-  const assignToMe = async (lineId: string, units: number) => {
-    if (!myParticipantId || assigning) return;
-    const line = ticket.lines.find((l) => l.id === lineId);
-    if (!line) return;
-    const solo = line.assignments.find((a) => a.personIds.length === 1 && a.personIds[0] === myParticipantId);
-    const next: Assignment = solo
-      ? { ...solo, units: solo.units + units }
-      : { id: crypto.randomUUID(), units, personIds: [myParticipantId] };
-    setAssigning(true);
-    try {
-      await editMine(lineId, [next], []);
-    } catch (e: any) {
-      setError(e?.message || 'No se pudo asignar.');
-    } finally {
-      setAssigning(false);
-    }
   };
 
   const steps = [
@@ -612,15 +602,7 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
             labelOf={labelOf}
             protectedIds={new Set(ticket.participants.filter((p) => p.userId).map((p) => p.id))}
             canEdit={canEditMine}
-            lockReason={
-              ticket.status === 'pagado'
-                ? 'Este ticket ya está saldado: no se puede cambiar el reparto.'
-                : ticket.status === 'repartido'
-                ? `${shared.ownerName} ya ha confirmado el reparto. Para cambiarlo, debe reabrirlo con «Editar reparto».`
-                : shared.myPaymentStatus !== 'pending'
-                ? 'Ya has marcado tu pago como enviado. Pulsa «Deshacer» en tu pago para volver a editar tu parte.'
-                : undefined
-            }
+            lockReason={lockReason}
             onEdit={editMine}
           />
         )}
@@ -750,32 +732,22 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
                     Faltan repartos
                   </div>
                   <div className="space-y-3">
-                    {pending.map((p) => {
-                      const give = Math.min(1, p.units);
-                      return (
-                        <div key={p.lineId} className="bg-white p-4 rounded-2xl border border-amber-100 shadow-sm space-y-2.5">
-                          <div className="flex justify-between items-center gap-3">
-                            <span className="text-sm font-bold text-gray-700 truncate">{p.description}</span>
-                            <span className="bg-amber-100 text-amber-700 text-[10px] font-black px-3 py-1.5 rounded-full whitespace-nowrap shrink-0 uppercase">
-                              {Number(p.units.toFixed(2))} uds pend.
-                            </span>
-                          </div>
-                          {myParticipantId && (
-                            <button
-                              type="button"
-                              disabled={!canEditMine || assigning}
-                              onClick={() => assignToMe(p.lineId, give)}
-                              className="w-full min-h-[44px] rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-black uppercase tracking-widest active-scale disabled:opacity-40"
-                            >
-                              Asignarme {Number(give.toFixed(2))} ud
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
+                    {pending.map((p) => (
+                      <button
+                        key={p.lineId}
+                        type="button"
+                        onClick={() => setPendingLineId(p.lineId)}
+                        className="w-full flex justify-between items-center bg-white p-4 rounded-2xl border border-amber-100 shadow-sm hover:border-indigo-200 active-scale transition-all text-left"
+                      >
+                        <span className="text-sm font-bold text-gray-700 truncate mr-4">{p.description}</span>
+                        <span className="bg-amber-100 text-amber-700 text-[10px] font-black px-3 py-1.5 rounded-full whitespace-nowrap shrink-0 uppercase">
+                          {Number(p.units.toFixed(2))} uds pend.
+                        </span>
+                      </button>
+                    ))}
                   </div>
                   <p className="text-[11px] text-amber-900 mt-4">
-                    Solo puedes asignarte unidades a ti. Para repartirlas con otros, usa el paso Reparto.
+                    Toca un producto para repartirlo: unidades individuales, compartidas o unirte a un grupo.
                   </p>
                 </div>
               )}
@@ -859,6 +831,56 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
           )}
         </PullToRefresh>
       </div>
+
+      {pendingLineId && myParticipantId && (() => {
+        const line = ticket.lines.find((l) => l.id === pendingLineId);
+        if (!line) return null;
+        const left = Math.max(0, line.quantity - line.assignments.reduce((s, a) => (a.personIds.length > 0 ? s + a.units : s), 0));
+        const full = left <= 0.001;
+        const close = () => setPendingLineId(null);
+        return (
+          <BottomSheet
+            onClose={close}
+            ariaLabel={`Repartir ${line.description}`}
+            header={
+              <div className={`mx-0 px-4 py-3 flex justify-between items-center text-white ${full ? 'bg-green-600' : 'bg-indigo-900'}`}>
+                <div className="min-w-0 mr-3">
+                  <h4 className="font-black text-sm uppercase truncate">{line.description}</h4>
+                  <p className="text-[11px] opacity-80 font-bold tabular-nums">{line.quantity} uds × {formatMoney(line.unitPrice)}/ud</p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className={`px-3 py-1.5 rounded-full text-[10px] font-black tracking-widest ${full ? 'bg-white/20' : 'bg-amber-500'}`}>
+                    {full ? 'OK' : `${Number(left.toFixed(2))} PEND.`}
+                  </span>
+                  <button type="button" onClick={close} aria-label="Cerrar" className="w-11 h-11 -mr-2 flex items-center justify-center bg-white/20 rounded-xl active-scale">
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+            }
+            footer={
+              <div className="px-5 pt-3">
+                <button type="button" onClick={close} className="w-full min-h-[52px] rounded-2xl bg-indigo-600 text-white text-sm font-black active-scale">
+                  Listo
+                </button>
+              </div>
+            }
+          >
+            <div className="p-4">
+              <MyShareEditor
+                ticket={ticket}
+                myPid={myParticipantId}
+                labelOf={labelOf}
+                protectedIds={new Set(ticket.participants.filter((p) => p.userId).map((p) => p.id))}
+                canEdit={canEditMine}
+                lockReason={lockReason}
+                onlyLineId={line.id}
+                onEdit={editMine}
+              />
+            </div>
+          </BottomSheet>
+        );
+      })()}
 
       {detailPerson && (() => {
         const list = items[detailPerson.id] || [];

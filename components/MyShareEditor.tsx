@@ -16,6 +16,8 @@ interface MyShareEditorProps {
   /** Participantes con la app: no se pueden anadir ni quitar desde aqui (cada uno se une o sale solo). */
   protectedIds: Set<string>;
   canEdit: boolean;
+  /** Si se indica, solo se muestra ese producto (sin título ni filtros). */
+  onlyLineId?: string;
   /** Por que no se puede editar (se muestra arriba). */
   lockReason?: string;
   /** Aplica el cambio en el servidor. Lanza un Error con un mensaje legible si no se puede. */
@@ -27,7 +29,7 @@ type Filter = 'all' | 'pending' | 'mine';
 const EPS = 0.001;
 
 const MyShareEditor: React.FC<MyShareEditorProps> = ({
-  ticket, myPid, labelOf, protectedIds, canEdit, lockReason, onEdit,
+  ticket, myPid, labelOf, protectedIds, canEdit, onlyLineId, lockReason, onEdit,
 }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const [retained, setRetained] = useState<string[]>([]);
@@ -109,6 +111,7 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
   };
 
   const visibleLines = ticket.lines.filter((line) => {
+    if (onlyLineId) return line.id === onlyLineId;
     if (filter === 'all' || retained.includes(line.id)) return true;
     const s = stats(line);
     if (filter === 'pending') return s.pendingRaw > EPS;
@@ -172,7 +175,7 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Tu reparto</div>
+      {!onlyLineId && <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Tu reparto</div>}
 
       {!canEdit && lockReason && (
         <div className="flex items-start gap-2 bg-gray-100 border border-gray-200 text-gray-700 rounded-2xl px-3 py-2.5 text-xs font-bold">
@@ -187,6 +190,7 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
         </div>
       )}
 
+      {!onlyLineId && (
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => changeFilter('all')} className={chip(filter === 'all')}>
           Todos
@@ -198,6 +202,7 @@ const MyShareEditor: React.FC<MyShareEditorProps> = ({
           Míos
         </button>
       </div>
+      )}
 
       {visibleLines.length === 0 && (
         <div className="text-center py-10 text-gray-500 font-bold text-sm">
