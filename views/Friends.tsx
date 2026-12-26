@@ -468,7 +468,7 @@ const Friends: React.FC<FriendsProps> = ({
     }`;
 
   const toastEl = toast ? (
-    <div className="fixed left-4 right-4 bottom-24 max-w-md mx-auto bg-gray-900 text-white text-xs font-bold text-center rounded-2xl px-4 py-3 shadow-2xl z-[60]">
+    <div style={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }} className="fixed left-4 right-4 max-w-md mx-auto bg-gray-900 text-white text-xs font-bold text-center rounded-2xl px-4 py-3 shadow-2xl z-[60]">
       {toast}
     </div>
   ) : null;

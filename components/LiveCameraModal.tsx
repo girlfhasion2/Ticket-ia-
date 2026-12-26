@@ -215,7 +215,7 @@ const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black flex flex-col max-w-2xl mx-auto">
+    <div className="fixed inset-0 z-[100] bg-black flex flex-col max-w-2xl mx-auto" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       {/* Top Bar */}
       <div className="flex items-center justify-between px-4 py-3 bg-black/80 text-white z-10">
         <button

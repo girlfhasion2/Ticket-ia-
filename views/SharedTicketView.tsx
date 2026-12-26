@@ -938,7 +938,8 @@ const SharedTicketView: React.FC<SharedTicketViewProps> = ({ ticketId, onBack })
       })()}
 
       {showLightbox && image && (
-        <div onClick={() => setShowLightbox(false)} className="fixed inset-0 z-[100] bg-black/90 flex flex-col max-w-2xl mx-auto p-4">
+        <div onClick={() => setShowLightbox(false)} className="fixed inset-0 z-[100] bg-black/90 flex flex-col max-w-2xl mx-auto p-4"
+          style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
           <div className="flex justify-end mb-2">
             <button type="button" onClick={() => setShowLightbox(false)} className="p-2.5 rounded-full bg-white/15 text-white hover:bg-white/25 active-scale" aria-label="Cerrar vista ampliada">
               <X size={22} />

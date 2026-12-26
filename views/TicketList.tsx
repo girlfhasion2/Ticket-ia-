@@ -1786,7 +1786,7 @@ const TicketList: React.FC<TicketListProps> = ({
 
       {/* Toast de copiado al portapapeles (fallback cuando no hay navigator.share) */}
       {shareToast && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] bg-gray-900 text-white text-xs font-bold px-5 py-3 rounded-2xl shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <div style={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }} className="fixed left-1/2 -translate-x-1/2 z-[200] bg-gray-900 text-white text-xs font-bold px-5 py-3 rounded-2xl shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-300">
           {shareToast}
         </div>
       )}

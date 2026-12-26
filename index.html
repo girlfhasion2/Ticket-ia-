@@ -19,12 +19,26 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Ticket-ia">
     <meta name="theme-color" content="#4f46e5">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="/icon-192.png">
     <style>
         /* Altura real de la pantalla visible: en Safari 100vh incluye la barra del navegador y tapa la barra inferior de la app. */
         .h-app { height: 100vh; height: 100dvh; }
         /* Margen de seguridad de iPhone (muesca arriba y barra de inicio abajo). */
-        .pt-safe { padding-top: env(safe-area-inset-top); }
+        .pt-safe { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        html, body { overscroll-behavior-y: none; }
+        /* Al abrir la app desde el icono de iOS (pantalla completa) la hora queda sobre una franja del color de la app. */
+        #status-bar-fill { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #4f46e5; z-index: 300; pointer-events: none; }
+        /* iOS amplía la pantalla al enfocar un campo con letra menor de 16px: se evita solo en iOS. */
+        @supports (-webkit-touch-callout: none) {
+            input, select, textarea { font-size: 16px !important; }
+        }
         .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
         body {
             background-color: #f9fafb;
@@ -143,6 +157,7 @@
     </style>
 </head>
 <body>
+    <div id="status-bar-fill" aria-hidden="true"></div>
     <div id="root"></div>
 <script type="module" src="/index.tsx"></script>
 </body>

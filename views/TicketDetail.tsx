@@ -3266,6 +3266,7 @@ const TicketDetail: React.FC<TicketDetailProps> = ({ ticketId, initialTicket, on
         <div
           onClick={() => setShowImageLightbox(false)}
           className="fixed inset-0 z-[100] bg-black/90 flex flex-col max-w-2xl mx-auto p-4"
+          style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
           <div className="flex justify-end mb-2">
             <button
