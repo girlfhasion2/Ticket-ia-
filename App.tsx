@@ -339,14 +339,14 @@ const App: React.FC = () => {
           paddingBottom:
             view === 'detail' || view === 'shared'
               ? undefined
-              : 'calc(5rem + env(safe-area-inset-bottom))',
+              : 'calc(4.5rem + env(safe-area-inset-bottom))',
         }}
       >
         {renderView()}
       </main>
 
       {view !== 'detail' && view !== 'shared' && !(view === 'list' && isListSelectionMode) && (
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white border-t border-gray-200 px-2 pt-3 flex justify-around items-center z-50" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white border-t border-gray-200 px-2 pt-3 flex justify-around items-center z-50" style={{ paddingBottom: 'max(0.5rem, calc(env(safe-area-inset-bottom) - 0.5rem))' }}>
           <button
             onClick={() => setView('home')}
             className={`flex flex-col items-center gap-1 min-w-[60px] transition-colors ${view === 'home' ? 'text-indigo-600' : 'text-gray-400'}`}
