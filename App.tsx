@@ -332,7 +332,16 @@ const App: React.FC = () => {
 
   return (
     <div className="flex flex-col h-app pt-safe max-w-2xl mx-auto bg-white shadow-xl overflow-hidden relative">
-      <main className="flex-1 overflow-y-auto" style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}>
+      <main
+        className="flex-1 overflow-y-auto"
+        style={{
+          // Hueco para la barra inferior solo cuando se ve (o la barra de selección de la lista).
+          paddingBottom:
+            view === 'detail' || view === 'shared'
+              ? undefined
+              : 'calc(5rem + env(safe-area-inset-bottom))',
+        }}
+      >
         {renderView()}
       </main>
 
